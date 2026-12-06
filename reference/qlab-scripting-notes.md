@@ -35,6 +35,9 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
   groups included. (tested, retarget-cues-to-converted-files)
 - **`q type` names:** `"Audio"`, `"Video"`, `"Group"`, `"Memo"`, `"Network"`, `"Start"`, `"Fade"`,
   `"Light"`, `"MIDI"`: the type name as QLab shows it. (snap-cues-to-slice-markers)
+- **`active cues`** is every cue running *or paused*. That includes the cues playing inside a
+  group, and the Script cue running the script, so don't assume the first one is the group you
+  want: check `q type` and `mode`. (memo-at-group-time, drop-memo-in-running-timeline)
 - **Selection:** `(selected as list)` gives the selected cues; `{}` when nothing is selected.
   `set selected to someList` selects them. (select-cues-with-same-file-type)
 - **Find a cue by number:** `cue "12"` errors if there isn't one, so wrap it in `try`.
@@ -54,6 +57,15 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
 - **Making a cue moves the selection and can move the playhead.** In a hotkey script, save
   `selected as list` and `playhead of current cue list` first and put them back afterwards. Put
   the playhead back inside `try`. (drop-memo-in-running-timeline)
+- **Delete, move and insert go through the cue's parent.** QLab won't move, insert or remove a
+  cue referenced straight from the workspace (`cue "4"` of `front workspace`). Address it through
+  its group or cue list:
+  ```applescript
+  tell parent of cue "4"
+  	delete cue "4"
+  end tell --the cue's group or cue list
+  ```
+  (delete-cue)
 - **Moving a cue into a group:**
   `move cue id (uniqueID of theCue) of parent of theCue to end of groupCue`.
   (drop-memo-in-running-timeline, batch-cue-generator)
