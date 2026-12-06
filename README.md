@@ -21,12 +21,9 @@ A collection of AppleScripts for theater and live AV production. Most are for
 | --- | --- |
 | [QLab Batch Cue Generator](QLab/Bulk/batch-cue-generator.applescript) | Builds cues in bulk (text, network, MIDI, timecode, start, load, memo, slices, relinking) from the [Batch Cue Generator sheet](https://www.taylorglad.com/post/qlab-5-batch-cue-generator-tsv-csv) |
 | [Snap Cues to Slice Markers](QLab/Bulk/snap-cues-to-slice-markers.applescript) | Sets pre-waits in a Timeline group so cues line up with an audio/video cue's slice markers |
-| [Select Cues with Same File Type](QLab/Bulk/select-cues-with-same-file-type.applescript) | Selects every cue in the current list whose target file is the same type as the selected cue (all WAVs, all movies…) |
+| [Select Cues with Same File Type](QLab/Bulk/select-cues-with-same-file-type.applescript) | Selects every cue in the current list (including inside groups) whose target file is the same type as the selected cue (all WAVs, all ProRes movies…) |
 | [Rivage Cues from I/O Sheet](QLab/Bulk/rivage-cues-from-io-sheet.applescript) | Builds a group of Network cues that name, colour, icon and DCA-assign Yamaha Rivage channels/mixes/matrices from a TSV I/O sheet |
-| [Retarget Cues to Other Extension](QLab/Bulk/retarget-cues-to-other-extension.applescript) | _Draft, not working yet._ Meant to re-point audio/video cues at a same-named file with a preferred extension (WAV → MP3) |
-| [Rivage Cues from I/O Sheet](QLab/Bulk/rivage-cues-from-io-sheet.applescript) | Builds a group of Network cues that program a Yamaha Rivage (channel/mix/matrix names, colours, icons, DCA assignments) from a TSV export of the show's I/O sheet |
-| [Select Cues with Same File Type](QLab/Bulk/select-cues-with-same-file-type.applescript) | Selects every cue in the current list whose target file has the same type as the selected cue (all WAVs, all movies…) for batch editing |
-| [Retarget Cues to Other Extension](QLab/Bulk/retarget-cues-to-other-extension.applescript) | **Draft, does not run yet** — meant to re-point every audio/video cue at a same-named file with a preferred extension (WAV → MP3) |
+| [Retarget Cues to Converted Files](QLab/Bulk/retarget-cues-to-converted-files.applescript) | After converting media to another format, re-points audio/video cues at the converted files: same name with a new extension (WAV → AIFF) or with added text (Clip.mov → Clip ProRes.mov). Checks video codecs so only ProRes files are offered, and shows a list to approve before changing anything |
 
 **QLab: Hotkeys**
 
