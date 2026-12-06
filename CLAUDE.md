@@ -30,6 +30,18 @@ A library of AppleScripts for theater/AV production, mostly QLab. Published to G
 - Inside a `tell` QLab block, don't name variables after QLab terms (e.g. `playCount`, `time`),
   and call handlers with `my`. Records QLab reads (like slice markers) must be built inside the tell.
 
+## Writing new scripts
+
+- Before writing a new script, read `reference/qlab-scripting-notes.md`. It has the patterns
+  that work and the traps that have broken scripts before. Base new code on those patterns.
+- When the author shares an example or snippet, save it in `reference/snippets/` (see the
+  README there) and add what it teaches to the notes file, marked with where it came from.
+- When a new script uses a QLab term or trick that isn't in the notes yet, check it (the
+  installed dictionary, a read-only test, or a dry run) and add it to the notes. When a note
+  turns out to be wrong, fix it.
+- Test without changing the author's open workspace: compile, test handlers against dummy
+  files, and dry-run the read-only steps. Ask before running anything that changes cues.
+
 ## Comment style
 
 Scripts get edited on site mid-tech, so comment heavily. Follow

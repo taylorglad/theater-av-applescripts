@@ -11,6 +11,7 @@ A collection of AppleScripts for theater and live AV production. Most are for
 | [`QLab/Hotkeys/`](QLab/Hotkeys/) | Small quick fixes, made to run from a hotkey |
 | [`QLab/Show-Specific/`](QLab/Show-Specific/) | Scripts written for one production, kept as examples to adapt |
 | [`Companion/`](Companion/) | Scripts for Bitfocus Companion |
+| [`reference/`](reference/) | Notes and small example snippets on how to script QLab, for building new scripts |
 | [`tools/`](tools/) | Helpers for maintaining this repo |
 
 ### Script index
