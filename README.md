@@ -31,6 +31,8 @@ A collection of AppleScripts for theater and live AV production. Most are for
 | Script | What it does |
 | --- | --- |
 | [Drop Memo in Running Timeline](QLab/Hotkeys/drop-memo-in-running-timeline.applescript) | Adds a named Memo to a playing Timeline group at the current moment, for marking spots on the fly |
+| [Fire Cue and Record Its Time](QLab/Hotkeys/fire-cue-and-record-time.applescript) | While a Timeline group plays, fires the selected cue and sets its pre-wait to that moment, then selects the next cue. Like Record Cue Sequence, without making Start cues |
+| [Omega 13: Panic Recent Cues](QLab/Hotkeys/panic-recent-cues.applescript) | Panics every cue that started in the last 13 seconds (adjustable), leaving longer-running cues playing, for taking back a wrong GO |
 
 **QLab: Show-Specific**
 
