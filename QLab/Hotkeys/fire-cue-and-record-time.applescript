@@ -9,14 +9,18 @@
 --              at the moment it should happen. The selection moves to the next cue in the group,
 --              so you can keep pressing the hotkey through the song.
 -- Notes:       - If the selected cue isn't in the playing Timeline group, it gets moved into it
---                (see moveIntoGroup below).
+--                (see moveIntoGroup in Settings).
+--              - A cue inside a plain (non-Timeline) group within the playing group isn't moved:
+--                the script stops with a message, so it never pulls cues out of your groups.
 --              - The cue fires straight away, whatever its old pre-wait was.
+--              - Paused groups don't count as playing.
 --              - Only one parent Timeline group should be playing. A cue already inside it, or inside
 --                one of its playing subgroups, stays there and is timed against its own group.
 --                A cue from anywhere else is moved into the parent group (the one playing longest).
 --              - The time is grabbed before anything else, so it's the moment the hotkey ran.
 --              - The time is the group's elapsed time, so it's right if the group plays at rate 1.
---              - This is a programming tool, not a show hotkey: it moves the selection on purpose.
+--              - This is a programming tool, not a show hotkey: it moves the selection (and with it
+--                the playhead) on purpose.
 -- Author:      Taylor Glad, 12/5/2026
 
 -- ============================================================
@@ -58,7 +62,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	set playingCues to (active cues as list)
 	repeat with eachCue in playingCues
 		if q type of eachCue is "Group" then
-			if mode of eachCue is timeline then
+			if mode of eachCue is timeline and running of eachCue then
 				set thisElapsed to action elapsed of eachCue
 				set end of playingGroupIDs to uniqueID of eachCue
 				set end of playingGroupTimes to thisElapsed
@@ -66,7 +70,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					set groupTime to thisElapsed
 					set groupCue to contents of eachCue
 				end if --if it has been playing longest so far
-			end if --if it's a Timeline group
+			end if --if it's a playing Timeline group (paused ones are skipped)
 		end if --if it's a group
 	end repeat --each playing cue
 	
@@ -107,6 +111,20 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		display dialog "The selected cue is the playing group itself. Select a cue inside it." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if the group itself is selected
+
+	--stop if the cue is deeper inside the playing group, in a plain (non-Timeline) group:
+	--moving it would pull it out of that group and change the show's structure
+	if not alreadyInPlayingGroup then
+		set ancestorCue to parent of theCue
+		--(check q type, not class: QLab says every group's class is "cue list")
+		repeat while q type of ancestorCue is not "Cue List"
+			if uniqueID of ancestorCue is uniqueID of groupCue then
+				display dialog "The selected cue is inside a group within the playing group. Move it up into the Timeline group first, so this script doesn't pull it out of its group." with icon 2 buttons {"OK"} default button "OK"
+				return
+			end if --if the playing group is above this cue
+			set ancestorCue to parent of ancestorCue
+		end repeat --each group above the cue
+	end if --if the cue isn't directly in a playing group
 
 	-- ------------------------------------------------------------
 	-- 3. Work out which cue to select next: the first cue after this one that isn't an

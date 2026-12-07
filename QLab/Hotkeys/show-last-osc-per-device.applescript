@@ -13,8 +13,10 @@
 --                order, which may not be the order they really fire in.
 --              - Skips cues that aren't armed (or are inside a group that isn't armed), and
 --                Network cues with no patch.
+--              - If the playhead is on a cue inside an unarmed group, the whole list is checked
+--                (that group is skipped, so the playhead cue is never reached).
 --              - Only shows a dialog; it doesn't change cues, the selection or the playhead.
--- Author:      Taylor Glad, 12/5/2026
+-- Author:      Taylor Glad, 12/5/2026 (tidied 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
@@ -50,7 +52,8 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	set patchNames to {}
 	set patchLastCue to {}
 
-	repeat with thisCue in my armedCuesBefore(theCueList, stopAtID)
+	set cuesBefore to item 1 of my armedCuesAndStop(theCueList, stopAtID)
+	repeat with thisCue in cuesBefore
 		if q type of thisCue is "Network" then
 			set patchName to network patch name of thisCue
 
@@ -135,9 +138,3 @@ on armedCuesAndStop(parentCue, stopAtID)
 	end tell --QLab
 	return {foundCues, false}
 end armedCuesAndStop
-
-
---the same, without the true/false on the end
-on armedCuesBefore(parentCue, stopAtID)
-	return item 1 of armedCuesAndStop(parentCue, stopAtID)
-end armedCuesBefore

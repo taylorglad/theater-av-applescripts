@@ -44,7 +44,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	--stop if nothing is selected
 	set selectedCues to (selected as list)
 	if (count of selectedCues) is 0 then
-		display dialog "Nothing is selected. Please select a Timeline group with an audio/video cue at the top, or an audio/video cue inside a Timeline group." with icon 2
+		display dialog "Nothing is selected. Please select a Timeline group with an audio/video cue at the top, or an audio/video cue inside a Timeline group." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if nothing is selected
 
@@ -63,27 +63,27 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 		--stop if the group is empty
 		if (count of groupChildren) is 0 then
-			display dialog "This group is empty. Please select a Timeline group with an audio or video cue at the top." with icon 2
+			display dialog "This group is empty. Please select a Timeline group with an audio or video cue at the top." with icon 2 buttons {"OK"} default button "OK"
 			return
 		end if --if the group is empty
 
 		--stop if the first cue in the group isn't audio or video
 		set sliceCue to first item of groupChildren
 		if q type of sliceCue is not in {"Audio", "Video"} then
-			display dialog "The first cue in this group isn't an audio or video cue. Please select a Timeline group with an audio or video cue at the top." with icon 2
+			display dialog "The first cue in this group isn't an audio or video cue. Please select a Timeline group with an audio or video cue at the top." with icon 2 buttons {"OK"} default button "OK"
 			return
 		end if --if the first cue isn't audio/video
 
 	else
 		--something else is selected
-		display dialog "Please select a Timeline group with an audio/video cue at the top, or an audio/video cue inside a Timeline group." with icon 2
+		display dialog "Please select a Timeline group with an audio/video cue at the top, or an audio/video cue inside a Timeline group." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --what type of cue is selected
 
 	--stop if the group isn't in Timeline mode
 	--(this also catches an audio/video cue that isn't in a group at all, since its "parent" is the cue list)
 	if mode of groupCue is not timeline then
-		display dialog "This script is only for groups in Timeline mode." with icon 2
+		display dialog "This script is only for groups in Timeline mode." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if the group isn't in Timeline mode
 
@@ -102,7 +102,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 	--stop if there's nothing to snap
 	if (count of cuesToSnap) is 0 then
-		display dialog ("There are no armed " & cueTypeToSnap & " cues in this group to snap.") with icon 2
+		display dialog ("There are no armed " & cueTypeToSnap & " cues in this group to snap.") with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if there are no cues to snap
 
@@ -180,13 +180,13 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 	set leftoverCues to (count of cuesToSnap) - (count of sliceTimes)
 	if leftoverCues > 1 then
-		display dialog ("" & leftoverCues & " " & cueTypeToSnap & " cues were left without a time to snap them to.") with icon 1
+		display dialog ("" & leftoverCues & " " & cueTypeToSnap & " cues were left without a time to snap them to.") with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues is 1 then
-		display dialog ("1 " & cueTypeToSnap & " cue was left without a time to snap to.") with icon 1
+		display dialog ("1 " & cueTypeToSnap & " cue was left without a time to snap to.") with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues is -1 then
-		display dialog ("You have 1 fewer " & cueTypeToSnap & " cue than slice markers.") with icon 1
+		display dialog ("You have 1 fewer " & cueTypeToSnap & " cue than slice markers.") with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues < -1 then
-		display dialog ("You have " & -leftoverCues & " fewer " & cueTypeToSnap & " cues than slice markers.") with icon 1
+		display dialog ("You have " & -leftoverCues & " fewer " & cueTypeToSnap & " cues than slice markers.") with icon 1 buttons {"OK"} default button "OK"
 	end if --how many cues or slices are left over
 
 end tell --QLab

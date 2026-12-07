@@ -12,9 +12,17 @@
 --                 Excel or any other spreadsheet app open.
 -- Notes:       - If the script crashes, make sure you are using version 3 of the sheet.
 --              - TSV is safer than CSV: in a CSV, a cell with a comma in it splits in two.
+--              - No line breaks inside cells: a line break splits that row in two.
+--              - If you choose several files, Slices, Load-to-Time, and Prompt all use the
+--                cue that was selected before the script ran.
+--              - If a cue number in the sheet is already used in the workspace, QLab keeps a
+--                different number for that cue. Those cues get flagged, and listed at the end.
+--              - Audio/Video Targets only move the NEW cues they make into a New Group. Cues
+--                that already existed are relinked where they are.
 --              - Feedback is welcome in the comments or through the Contact Me page on
 --                taylorglad.com.
 -- Author:      Taylor Glad. Version 3.2, updated October 29, 2026 (3.1: March 31, 2024)
+--              (fixes 12/7/2026)
 
 -- ============================================================
 -- HOW THE SHEET IS LAID OUT
@@ -36,17 +44,12 @@
 --shown with every error, since most errors come from using an older version of the sheet
 set sheetVersionMessage to "Make sure you are using version 3 of the QLab Batch Cue Generator sheet. See https://www.taylorglad.com/post/qlab-5-batch-cue-generator-tsv-csv"
 
---every tab this version of the script knows how to handle (row 2 of the sheet)
-set knownTabs to {"group cues", "slices", "text cues", "osc qlab cues", "osc parameters", "osc custom", "osc split"}
-set knownTabs to knownTabs & {"midi voice", "midi show control", "midi sysex", "timecode", "start cues", "load-to-time", "memo cues"}
-set knownTabs to knownTabs & {"audio targets", "video targets", "prompt"}
-
 -- ============================================================
 -- SHARED VALUES
--- "global" means these can be used by the main script and by every handler below.
--- (A handler is a named, reusable chunk of script, like "on newCue(...)". It runs
--- when another part of the script calls it by name.)
 -- ============================================================
+--"global" means these can be used by the main script and by every handler below.
+--(a handler is a named, reusable chunk of script, like "on newCue(...)". It runs
+--when another part of the script calls it by name.)
 
 global sheetTable --every row of the exported file, each one split into a list of cells
 global currentRow --the row being worked on, so an error message can say where it happened
@@ -55,16 +58,31 @@ global newCueGroup --the group made for "New Group" (missing value if there isn'
 global addHeader --true for "Cue List with Header"
 global patchWarningShown --so the "patch not found" warning only shows once per file
 global failedCues, flaggedCues --for Audio/Video Targets: cues that couldn't be relinked
+global takenNumbers --cue numbers from the sheet that were already used, so QLab kept a different number
 
 -- ============================================================
 -- MAIN SCRIPT
 -- ============================================================
+
+--every tab this version of the script knows how to handle (row 2 of the sheet)
+--(not a setting: only add to this when the script learns to build a new tab)
+set knownTabs to {"group cues", "slices", "text cues", "osc qlab cues", "osc parameters", "osc custom", "osc split"}
+set knownTabs to knownTabs & {"midi voice", "midi show control", "midi sysex", "timecode", "start cues", "load-to-time", "memo cues"}
+set knownTabs to knownTabs & {"audio targets", "video targets", "prompt"}
 
 set originalDelimiters to AppleScript's text item delimiters
 set theFiles to choose file of type {"tsv", "csv"} with prompt "Select tsv or csv files:" with multiple selections allowed
 
 --bring QLab to the front, so any messages the script shows don't end up hidden behind other windows
 tell application id "com.figure53.QLab.5" to activate
+
+--remember what was selected, and which cue list was showing, before any cues get made
+--(Slices, Load-to-Time, and Prompt use the selection to know which audio/video cue they're for.
+--It's read once here, so a second file doesn't pick up the cues the first file just made.)
+tell application id "com.figure53.QLab.5" to tell front workspace
+	set startingSelection to (selected as list)
+	set startingCueList to current cue list
+end tell --QLab
 
 repeat with fileNumber from 1 to (count of theFiles)
 	set theFile to item fileNumber of theFiles
@@ -83,11 +101,15 @@ repeat with fileNumber from 1 to (count of theFiles)
 		set newCueGroup to missing value
 		set addHeader to false
 		set patchWarningShown to false
+		set takenNumbers to {}
 
-		--remember what was selected before any cues get made
-		--(Slices, Load-to-Time, and Prompt use it to know which audio/video cue they're for)
+		--if an earlier file switched to a different cue list, go back to the starting cue list and selection
+		--(if it's still the same cue list, leave the selection alone, so this file's cues go after the last file's)
 		tell application id "com.figure53.QLab.5" to tell front workspace
-			set startingSelection to (selected as list)
+			if (uniqueID of current cue list) is not (uniqueID of startingCueList) then
+				set current cue list to startingCueList
+				if startingSelection is not {} then set selected to startingSelection
+			end if --if the cue list changed
 		end tell --QLab
 
 		-- ------------------------------------------------------------
@@ -139,6 +161,14 @@ repeat with fileNumber from 1 to (count of theFiles)
 				relinkMediaCues("video")
 			end if --which tab
 		end if --known tab, Prompt, Slices, or everything else
+
+		--say which cue numbers were already used (newCue flagged those cues)
+		if takenNumbers is not {} then
+			set AppleScript's text item delimiters to ", "
+			set takenList to takenNumbers as text
+			set AppleScript's text item delimiters to originalDelimiters
+			display dialog ("These cue numbers in " & fileName & " were already used in the workspace, so those cues got a different number and have been flagged:" & return & takenList) with title "QLab Batch Cue Generator" with icon 2 buttons {"OK"} default button "OK"
+		end if --if any cue numbers were taken
 
 	on error errorMessage number errorNumber
 		-- ------------------------------------------------------------
@@ -192,13 +222,46 @@ on readSheet(theFile)
 	end if --CSV or TSV
 
 	--split every row into its cells once, up front
+	--(in a CSV, also undo the quotes the sheet adds around some cells: see unquoteCell)
 	set sheetTable to {}
 	repeat with eachLine in (paragraphs of fileContents)
-		set end of sheetTable to text items of (contents of eachLine)
+		set rowCells to text items of (contents of eachLine)
+		if fileType is "csv" then
+			set cleanCells to {}
+			repeat with eachCell in rowCells
+				set end of cleanCells to unquoteCell(contents of eachCell)
+			end repeat --each cell in the row
+			set rowCells to cleanCells
+		end if --if it's a CSV
+		set end of sheetTable to rowCells
 	end repeat --each line of the file
 
 	return fileName
 end readSheet
+
+
+--CSV files put quotes around a cell that has a quote mark in it, and double the quote marks inside:
+--the cell  say "hi"  is saved as  "say ""hi"""
+--this takes the outer quotes off and turns each "" back into "
+on unquoteCell(cellText)
+	--only cells that start AND end with a quote mark were quoted by the sheet
+	if (length of cellText) < 2 then return cellText
+	if cellText does not start with "\"" or cellText does not end with "\"" then return cellText
+	if cellText is "\"\"" then return ""
+
+	--take off the outer quotes
+	set cellText to text 2 thru -2 of cellText
+
+	--turn each "" back into "
+	set oldDelimiters to AppleScript's text item delimiters
+	set AppleScript's text item delimiters to "\"\""
+	set textPieces to text items of cellText
+	set AppleScript's text item delimiters to "\""
+	set cellText to textPieces as text
+	set AppleScript's text item delimiters to oldDelimiters
+
+	return cellText
+end unquoteCell
 
 
 --returns one cell of the sheet, e.g. cell(4, 1) is row 4, column A
@@ -222,13 +285,15 @@ end rowIsBlank
 
 -- ============================================================
 -- HANDLERS: SHARED STEPS FOR MAKING CUES
--- (inside a "tell QLab" block, handlers have to be called with "my", e.g. "my cell(4, 1)")
 -- ============================================================
+--(inside a "tell QLab" block, handlers have to be called with "my", e.g. "my cell(4, 1)")
 
 --makes (or finds) the group or cue list the new cues go in, based on row 4,
 --and adds a header memo if needed
 --groupNameRow is the row with the name: row 6 for most tabs (Prompt also uses rows 8 and 10)
 on setUpDestination(groupNameRow)
+	--no row is being worked on yet, so an error here doesn't name a leftover row from an earlier section
+	set currentRow to 0
 	set groupName to cell(groupNameRow, 1)
 	set headerName to cell(1, 1)
 
@@ -285,7 +350,14 @@ on newCue(cueType)
 		--QLab makes the new cue below the selected cue and selects it, so grab it from the selection
 		make type cueType
 		set theCue to last item of (selected as list)
-		if cueNumber is not "" then set q number of theCue to cueNumber
+		if cueNumber is not "" then
+			set q number of theCue to cueNumber
+			--QLab won't give a cue a number that's already used, so read it back to check
+			if (q number of theCue) is not cueNumber then
+				set flagged of theCue to true
+				set end of takenNumbers to cueNumber
+			end if --if the number was already used
+		end if --if the row has a cue number
 		if cueName is not "" then set q name of theCue to cueName
 	end tell --QLab
 
@@ -352,10 +424,16 @@ on patchCue(theCue, patchKind)
 
 		if not patchWorked then
 			if patchKind is "network" then
+				--delete the cue that was just made, so it isn't left behind without a patch
+				--(and the New Group too, if that leaves it empty)
+				delete cue id (uniqueID of theCue) of parent of theCue
+				my deleteEmptyNewGroup()
+
+				set stopMessage to return & return & "No network cues were made from this file, and any files after it were not processed."
 				if useName then
-					display dialog ("Please create a network patch for QLab 5 and name it: " & patchValue) with title "QLab Batch Cue Generator" with icon 1 buttons {"OK"} default button "OK"
+					display dialog ("Please create a network patch for QLab 5 and name it: " & patchValue & stopMessage) with title "QLab Batch Cue Generator" with icon 1 buttons {"OK"} default button "OK"
 				else
-					display dialog ("Please create a network patch for QLab 5 ordered number " & patchValue & " in the network patch list.") with title "QLab Batch Cue Generator" with icon 1 buttons {"OK"} default button "OK"
+					display dialog ("Please create a network patch for QLab 5 ordered number " & patchValue & " in the network patch list." & stopMessage) with title "QLab Batch Cue Generator" with icon 1 buttons {"OK"} default button "OK"
 				end if --name or number
 				error number -128 --stop the script
 
@@ -380,11 +458,26 @@ on patchCue(theCue, patchKind)
 end patchCue
 
 
+--deletes the "New Group" group if no cues ended up in it
+--(for example, every Audio Targets row relinked a cue that already existed, or the network patch was missing)
+on deleteEmptyNewGroup()
+	if newCueGroup is missing value then return
+
+	tell application id "com.figure53.QLab.5" to tell front workspace
+		if (count of cues of newCueGroup) is 0 then
+			--QLab only deletes a cue through its parent (the cue list it's in)
+			delete cue id (uniqueID of newCueGroup) of parent of newCueGroup
+			set newCueGroup to missing value
+		end if --if the group is empty
+	end tell --QLab
+end deleteEmptyNewGroup
+
+
 -- ============================================================
 -- HANDLERS: ONE FOR EACH TAB OF THE SHEET
--- Every tab works the same way: go through each row from row 3 down, skip blank rows,
--- make a cue, fill it in from that row's cells, then finish it.
 -- ============================================================
+--every tab works the same way: go through each row from row 3 down, skip blank rows,
+--make a cue, fill it in from that row's cells, then finish it.
 
 -- ------------------------------------------------------------
 -- Group Cues
@@ -473,26 +566,27 @@ end makeLoadCues
 --   Times that are blank or 0 are skipped.
 -- ------------------------------------------------------------
 on makeSlices(targetCues, timeColumn, playCountColumn)
-	if targetCues is {} then
-		display dialog "Please select an audio or video cue before creating slices." with title "Select Audio or Video Cue" with icon 2 buttons {"OK"} default button "OK"
-		error number -128 --stop the script
-	end if --if nothing was selected
+	--stop before changing anything unless every selected cue is an audio or video cue
+	checkSliceTargets(targetCues)
 
 	tell application id "com.figure53.QLab.5" to tell front workspace
-		repeat with theCue in targetCues
+		repeat with eachTarget in targetCues
+			--(contents of: eachTarget is only a pointer into the list, so get the cue itself)
+			set theCue to contents of eachTarget
+			set cueEndTime to end time of theCue
+			set theMarkers to {}
 
-			if q type of theCue is in {"Audio", "Video"} then
-				set cueEndTime to end time of theCue
-				set theMarkers to {}
+			repeat with rowNumber from 3 to (count of sheetTable)
+				set currentRow to rowNumber
+				set sliceTime to my cell(currentRow, timeColumn)
 
-				repeat with rowNumber from 3 to (count of sheetTable)
-					set currentRow to rowNumber
-					set sliceTime to my cell(currentRow, timeColumn)
+				if sliceTime is not "" then
+					--turn the text from the sheet into a number, so "0", "0.0", and "00" are all skipped below
+					set sliceTime to sliceTime as real
 
-					if sliceTime is not in {"", "0"} then
-
+					if sliceTime > 0 then
 						--stop if a slice is past the end of the cue
-						if (sliceTime as real) > cueEndTime then
+						if sliceTime > cueEndTime then
 							display dialog ("The slice on row " & currentRow & " is past the end time of your selected cue.") with title "Incompatible Slice" with icon 2 buttons {"OK"} default button "OK"
 							error number -128 --stop the script
 						end if --if the slice is past the end
@@ -511,18 +605,32 @@ on makeSlices(targetCues, timeColumn, playCountColumn)
 
 						--(this record has to be built inside "tell QLab" so QLab understands "time" and "playCount")
 						set end of theMarkers to {time:sliceTime, playCount:slicePlayCount}
-					end if --if the row has a slice time
-				end repeat --each row
+					end if --if the slice time is more than 0
+				end if --if the row has a slice time
+			end repeat --each row
 
-				set slice markers of theCue to theMarkers
-
-			else
-				display dialog "Please select an audio or video cue before creating slices." with title "Select Audio or Video Cue" with icon 2 buttons {"OK"} default button "OK"
-			end if --if it's an audio or video cue
-
+			set slice markers of theCue to theMarkers
 		end repeat --each selected cue
 	end tell --QLab
 end makeSlices
+
+
+--stops the script, before anything is made, unless something is selected and every selected
+--cue is an audio or video cue (used by Slices, and by Prompt before it makes any cues)
+on checkSliceTargets(targetCues)
+	set allMedia to (targetCues is not {})
+
+	tell application id "com.figure53.QLab.5" to tell front workspace
+		repeat with eachTarget in targetCues
+			if q type of (contents of eachTarget) is not in {"Audio", "Video"} then set allMedia to false
+		end repeat --each selected cue
+	end tell --QLab
+
+	if not allMedia then
+		display dialog "Please select an audio or video cue before creating slices." with title "Select Audio or Video Cue" with icon 2 buttons {"OK"} default button "OK"
+		error number -128 --stop the script
+	end if --if the selection won't work for slices
+end checkSliceTargets
 
 
 -- ------------------------------------------------------------
@@ -768,45 +876,64 @@ on makeMscCues()
 	set commandNames to commandNames & {{"MTC_CHASE_OFF", 26}, {"OPEN_CUE_LIST", 27}, {"CLOSE_CUE_LIST", 28}, {"OPEN_CUE_PATH", 29}, {"CLOSE_CUE_PATH", 30}}
 	--hex: GO-GO_OFF 0x01-0x0B; GO/JAM_CLOCK-CLOSE_CUE_PATH 0x10-0x1E (0x0C-0x0F aren't used)
 	
+	--rows skipped because their command format or command wasn't in the lists above
+	set skippedRows to {}
+
 	repeat with rowNumber from 3 to (count of sheetTable)
 		set currentRow to rowNumber
 		if not rowIsBlank(currentRow, 2, 13) then
-			set theCue to newCue("midi")
-			patchCue(theCue, "midi")
 			set formatName to cell(currentRow, 4)
 			set commandName to cell(currentRow, 5)
 			set deviceNumber to cell(currentRow, 6)
 			set mscQNumber to cell(currentRow, 7)
 			set mscQList to cell(currentRow, 8)
 			set mscQPath to cell(currentRow, 9)
-			
+
 			--look up the command format's code
+			--(done before making the cue, so a typo doesn't leave a half-made cue behind)
 			set formatNumber to missing value
 			repeat with eachFormat in commandFormats
 				if item 1 of eachFormat is formatName then set formatNumber to item 2 of eachFormat
 			end repeat --each command format
-			if formatNumber is missing value then error "Unknown MSC command format: \"" & formatName & "\""
-			
+
 			--look up the command's code
 			set commandNumber to missing value
 			repeat with eachCommand in commandNames
 				if item 1 of eachCommand is commandName then set commandNumber to item 2 of eachCommand
 			end repeat --each command
-			if commandNumber is missing value then error "Unknown MSC command: \"" & commandName & "\""
 
-			tell application id "com.figure53.QLab.5" to tell front workspace
-				set message type of theCue to msc
-				set command format of theCue to formatNumber
-				set command number of theCue to commandNumber
-				if deviceNumber is not "" then set deviceID of theCue to deviceNumber
-				if mscQNumber is not "" then set q_number of theCue to mscQNumber
-				if mscQList is not "" then set q_list of theCue to mscQList
-				if mscQPath is not "" then set q_path of theCue to mscQPath
-			end tell --QLab
+			if formatNumber is missing value then
+				--skip this row, and list it at the end
+				set end of skippedRows to "Row " & currentRow & ": unknown command format \"" & formatName & "\""
+			else if commandNumber is missing value then
+				set end of skippedRows to "Row " & currentRow & ": unknown command \"" & commandName & "\""
+			else
+				set theCue to newCue("midi")
+				patchCue(theCue, "midi")
 
-			finishCue(theCue, 13)
+				tell application id "com.figure53.QLab.5" to tell front workspace
+					set message type of theCue to msc
+					set command format of theCue to formatNumber
+					set command number of theCue to commandNumber
+					if deviceNumber is not "" then set deviceID of theCue to deviceNumber
+					if mscQNumber is not "" then set q_number of theCue to mscQNumber
+					if mscQList is not "" then set q_list of theCue to mscQList
+					if mscQPath is not "" then set q_path of theCue to mscQPath
+				end tell --QLab
+
+				finishCue(theCue, 13)
+			end if --if the command format and command were found
 		end if --if the row isn't blank
 	end repeat --each row
+
+	--say which rows were skipped
+	if skippedRows is not {} then
+		set oldDelimiters to AppleScript's text item delimiters
+		set AppleScript's text item delimiters to return
+		set skippedList to skippedRows as text
+		set AppleScript's text item delimiters to oldDelimiters
+		display dialog ("These rows were skipped, and no cue was made for them:" & return & skippedList & return & return & "Use the names from the sheet's drop-down menus, e.g. \"Lighting (General)\" and \"GO\".") with title "QLab Batch Cue Generator" with icon 2 buttons {"OK"} default button "OK"
+	end if --if any rows were skipped
 end makeMscCues
 
 
@@ -924,23 +1051,30 @@ on relinkMediaCues(mediaType)
 				end tell --QLab
 			end if --if the row has a cue number
 
+			--remember whether this cue is new: only new cues get moved into the New Group
+			--(cues that already existed stay where they are in the show)
+			set madeNewCue to false
 			if theCue is missing value then
 				set theCue to newCue(mediaType)
-			else if cueName is not "" then
-				tell application id "com.figure53.QLab.5" to tell front workspace
-					set q name of theCue to cueName
-				end tell --QLab
-			end if --new cue or existing cue
+				set madeNewCue to true
+			end if --if there's no cue with this number yet
 
 			tell application id "com.figure53.QLab.5" to tell front workspace
 				set cueType to q type of theCue
 			end tell --QLab
 
 			if cueType is not mediaType then
-				--an existing cue with this number is the wrong type, so leave it alone and flag it
+				--an existing cue with this number is the wrong type, so leave it alone (don't even rename it) and flag it
 				noteFailedCue(theCue)
 
 			else
+				--rename an existing cue (a new cue already got its name in newCue)
+				if (not madeNewCue) and cueName is not "" then
+					tell application id "com.figure53.QLab.5" to tell front workspace
+						set q name of theCue to cueName
+					end tell --QLab
+				end if --if an existing cue gets a new name
+
 				--check that the file is in the folder
 				set fileFound to false
 				if mediaFileName is not "" then
@@ -950,11 +1084,18 @@ on relinkMediaCues(mediaType)
 				end if --if the row has a file name
 
 				if fileFound then
+					--column D can include a subfolder (e.g. "SFX/door.wav"), but QLab's default name
+					--is only the file's own name, so compare with the part after the last "/"
+					set oldDelimiters to AppleScript's text item delimiters
+					set AppleScript's text item delimiters to "/"
+					set fileNameOnly to last text item of mediaFileName
+					set AppleScript's text item delimiters to oldDelimiters
+
 					set mediaFile to POSIX file (folderPath & mediaFileName)
 					tell application id "com.figure53.QLab.5" to tell front workspace
 						set file target of theCue to mediaFile
 						--if QLab took the file, the cue's default name is now the file name
-						set relinkWorked to ((q default name of theCue) is mediaFileName)
+						set relinkWorked to ((q default name of theCue) is fileNameOnly)
 					end tell --QLab
 					if relinkWorked then
 						set relinkedCount to relinkedCount + 1
@@ -965,10 +1106,24 @@ on relinkMediaCues(mediaType)
 					noteFailedCue(theCue)
 				end if --if the file was found
 
-				finishCue(theCue, 8)
+				if madeNewCue then
+					--pre-wait, and move it into the New Group if there is one
+					finishCue(theCue, 8)
+				else
+					--an existing cue only gets its pre-wait, and isn't moved
+					set preWait to cell(currentRow, 8)
+					if preWait is not "" then
+						tell application id "com.figure53.QLab.5" to tell front workspace
+							set pre wait of theCue to preWait
+						end tell --QLab
+					end if --if the row has a pre-wait
+				end if --new cue or existing cue
 			end if --if it's the right type of cue
 		end if --if the row isn't blank
 	end repeat --each row
+
+	--if every row was an existing cue, nothing went into the New Group, so don't leave it behind empty
+	deleteEmptyNewGroup()
 
 	--report what happened
 	if failedCues is not {} then
@@ -979,7 +1134,8 @@ on relinkMediaCues(mediaType)
 			if button returned of result is "Unflag" then
 				tell front workspace
 					repeat with eachCue in flaggedCues
-						set flagged of eachCue to false
+						--(contents of: eachCue is only a pointer into the list, so get the cue itself)
+						set flagged of (contents of eachCue) to false
 					end repeat --each flagged cue
 				end tell --front workspace
 			end if --if Unflag was clicked
@@ -1026,6 +1182,15 @@ on makePromptCues(startingSelection)
 	if userChoice is false then return
 	set userChoice to item 1 of userChoice
 	set makeAll to (userChoice is "All")
+
+	--check the selection once, before making anything, so the script doesn't stop halfway with some cues made
+	--(Slices need audio/video cues selected, and Load cues need a cue to target; Starts and Memos don't need either)
+	if makeAll or userChoice contains "Slices" then
+		checkSliceTargets(startingSelection)
+	else if userChoice contains "Load" and startingSelection is {} then
+		display dialog "Please select the cue for the Load cues to target, then run the script again." with title "Select a Cue" with icon 2 buttons {"OK"} default button "OK"
+		error number -128 --stop the script
+	end if --what the choice needs selected
 
 	if makeAll or userChoice contains "Start" then
 		setUpDestination(6)

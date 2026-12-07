@@ -11,7 +11,7 @@
 --                other, the extra ones are left alone and the script tells you.
 --              - Only the pre-wait changes. Targets, names and everything else stay.
 --              - Unarmed cues count too, so the order stays the same as what you see.
--- Author:      Taylor Glad, 12/6/2026
+-- Author:      Taylor Glad, 12/6/2026 (fixes 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
@@ -32,12 +32,13 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	-- ------------------------------------------------------------
 
 	set selectedGroups to {}
-	repeat with eachCue in (selected as list)
+	set selectedCues to (selected as list)
+	repeat with eachCue in selectedCues
 		if q type of eachCue is "Group" then set end of selectedGroups to contents of eachCue
 	end repeat --each selected cue
 
 	if (count of selectedGroups) is not 2 then
-		display dialog ("Please select exactly two groups. (" & (count of selectedGroups) & " groups are selected.)") with icon 2 buttons {"OK"} default button "OK"
+		display dialog ("Please select exactly two groups. (" & (count of selectedGroups) & " groups are selected.)") with title "Copy Cue Times Between Groups" with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if there aren't exactly two groups selected
 
@@ -64,7 +65,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 	--stop if there's nothing to copy from, or nothing to copy to
 	if (count of fromCues) is 0 or (count of toCues) is 0 then
-		display dialog ("One of the groups has no " & cueTypeToCopy & " cues directly inside it, so there's nothing to copy.") with icon 2 buttons {"OK"} default button "OK"
+		display dialog ("One of the groups has no " & cueTypeToCopy & " cues directly inside it, so there's nothing to copy.") with title "Copy Cue Times Between Groups" with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if either group has no cues of this type
 
@@ -84,14 +85,17 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	end repeat --each pair of cues
 
 	-- ------------------------------------------------------------
-	-- 4. Report any cues left over
+	-- 4. Report what happened (including any cues left over)
 	-- ------------------------------------------------------------
 
 	set leftoverCount to (count of fromCues) - (count of toCues)
 	if leftoverCount > 0 then
-		display dialog ("Copied " & copyLimit & " times. The FROM group had " & leftoverCount & " more " & cueTypeToCopy & " cue(s), so the last time(s) weren't used.") with icon 1 buttons {"OK"} default button "OK"
+		display dialog ("Copied " & copyLimit & " times. The FROM group had " & leftoverCount & " more " & cueTypeToCopy & " cue(s), so the last time(s) weren't used.") with title "Copy Cue Times Between Groups" with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCount < 0 then
-		display dialog ("Copied " & copyLimit & " times. The TO group has " & -leftoverCount & " more " & cueTypeToCopy & " cue(s) at the end that weren't changed.") with icon 1 buttons {"OK"} default button "OK"
+		display dialog ("Copied " & copyLimit & " times. The TO group has " & -leftoverCount & " more " & cueTypeToCopy & " cue(s) at the end that weren't changed.") with title "Copy Cue Times Between Groups" with icon 1 buttons {"OK"} default button "OK"
+	else
+		--say so even when it all matched, so a silent stop in a Script cue can't look like success
+		display dialog ("Copied " & copyLimit & " times.") with title "Copy Cue Times Between Groups" with icon 1 buttons {"OK"} default button "OK"
 	end if --if either group had extra cues
 
 end tell --QLab

@@ -28,7 +28,8 @@ A library of AppleScripts for theater/AV production, mostly QLab. Published to G
   lowercase-hyphenated and describe the job, e.g. `QLab/Hotkeys/fade-selected-cues.applescript`.
 - When adding or renaming a script, update the matching script index table in `README.md`.
 - Hotkey scripts may run during a live run: don't leave the selection or playhead moved,
-  and don't pop up dialogs except for errors.
+  and don't pop up dialogs except for errors. The exception is a hotkey whose job is to ask
+  for input, show a report, or move the selection (a programming tool): say so in its Notes line.
 - QLab terms: check the official QLab 5 AppleScript dictionary rather than guessing:
   https://qlab.app/docs/v5/scripting/applescript-dictionary-v5/
   The installed app's own dictionary is more complete than that page (it has `custom string`,

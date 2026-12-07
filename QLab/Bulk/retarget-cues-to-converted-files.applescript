@@ -16,7 +16,7 @@
 --              - ProRes and H.264 movies are both ".mov", so for video the script also reads
 --                each movie's codec (see videoCodecWanted below). A cue that's already on a
 --                ProRes file is left alone, and only ProRes files are offered as replacements.
---              - Cues with no file target are skipped.
+--              - Cues with no file target, or whose file is missing, are skipped.
 --              - Only the file target changes. Names, levels, start/end times and slices stay.
 --              - Capital letters don't matter (Song.WAV matches song.mp3).
 -- Author:      Taylor Glad, started 2023-2024, finished 12/5/2026
@@ -237,7 +237,9 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 			set retargetWorked to false
 			try
 				set file target of thisCue to my fileFromPath(newPath)
-				set retargetWorked to ((POSIX path of (file target of thisCue)) is newPath)
+				--compare the end of the path (the file name), since macOS can report the same folder
+				--two ways, like /tmp and /private/tmp
+				set retargetWorked to ((POSIX path of (file target of thisCue)) ends with ("/" & my fileNameOf(newPath)))
 			end try --changing the file target
 			
 			if retargetWorked then
@@ -267,7 +269,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		set reportText to reportText & return & return & alreadyCount & " cue(s) already use the wanted kind of file."
 	end if --if any cues were already converted
 	if noTargetCount > 0 then
-		set reportText to reportText & return & return & noTargetCount & " cue(s) have no file target and were skipped."
+		set reportText to reportText & return & return & noTargetCount & " cue(s) have no file target, or their file is missing, and were skipped."
 	end if --if any cues had no file target
 	
 	display dialog reportText with title "Retarget Cues to Converted Files" buttons {"OK"} default button "OK"
@@ -337,7 +339,9 @@ end splitPath
 --returns the names of all the files in a folder (an empty list if the folder can't be read)
 on fileNamesIn(folderPath)
 	try
-		tell application "System Events" to return name of every file of folder folderPath
+		--visible files only: drives formatted exFAT/FAT hold hidden "._" copies of every file,
+		--which would otherwise look like extra matches
+		tell application "System Events" to return name of every file of folder folderPath whose visible is true
 	on error
 		return {}
 	end try --reading the folder
@@ -436,9 +440,20 @@ end formatsOf
 
 
 --turns a path like "/Users/me/Media/Song.mp3" into a file that QLab can use as a file target
+--(kept as a handler so "POSIX file" runs outside the QLab tell block)
 on fileFromPath(fullPath)
 	return POSIX file fullPath
 end fileFromPath
+
+
+--the file name at the end of a path: "/Users/me/Media/Song.aiff" -> "Song.aiff"
+on fileNameOf(fullPath)
+	set oldDelimiters to AppleScript's text item delimiters
+	set AppleScript's text item delimiters to "/"
+	set theName to last text item of fullPath
+	set AppleScript's text item delimiters to oldDelimiters
+	return theName
+end fileNameOf
 
 
 --joins a list of cue labels into one piece of text for a dialog

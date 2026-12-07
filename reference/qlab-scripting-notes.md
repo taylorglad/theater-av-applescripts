@@ -159,11 +159,70 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
   name ("LQ1700 - Lyrics start") is the reliable source. Read the number after "LQ", write it into
   the last item of the list, and set the whole list back. (change-eos-cue-number, tested read-only
   on the author's show 2026-12-06)
+- **`custom string` reads `"status:error"` on Network cues that don't use a custom message**
+  (Eos, OSCulator and QLab patch messages). Only custom-OSC cues hold their message there. Check for
+  that before changing or writing it back. (read-only tested on 2342 + 263 Network cues, 2026-12-06,
+  find-replace-in-osc-messages)
 - **`flagged`** can be read and set, and is handy for marking cues a script couldn't handle.
   (batch-cue-generator)
+- **Level matrix:** `setLevel theCue row r column c db x` and `getLevel theCue row r column c`.
+  Row 0 is the cue's main/output levels. Row 1 is the file's first (left or mono) channel and
+  row 2 its second (right). Column 0 is the main level, and columns 1 and up are the outputs.
+  A crosspoint that's off reads back as the workspace's minimum level (`-60.0` in the author's
+  workspaces), so anything at or below that counts as off. (route-audio-by-file-name, read-only
+  tested 2026-12-06)
+- **`audio input channels` is 0 when the file is missing or not loaded.** Several cues with real
+  file names in the author's workspaces read 0. Check for `< 1` before treating a cue as mono or
+  stereo. (route-audio-by-file-name, tested 2026-12-06)
+- **Telling a playing cue from one that's waiting or paused** (tested on playing cues in a test
+  workspace, 2026-12-06, nudge-playing-cues-by-color):
+  - `active cues` includes cues counting down their pre-wait and paused cues.
+  - `running` is true during the pre-wait and false while paused.
+  - `action elapsed` stays 0 during the pre-wait, so `> 0` means the cue's media has started.
+  - `percent pre wait elapsed` is a fraction (0.08 = 8%), not a percent. It goes back to 0 once the
+    pre-wait is done, so "running and percent pre wait elapsed is 0" also works.
+  - **`pre wait elapsed` goes back to 0 too.** So `pre wait elapsed < pre wait` is NOT a test for
+    "still waiting": a cue that had a pre-wait looks brand new forever. This made Omega 13 panic a
+    song that had been playing 20 s. Use `action elapsed is 0` instead. (tested 2026-12-07)
+  - A paused cue keeps its `action elapsed` (where it paused), so check `running` before using it.
+- **`q color` comes back in lowercase** ("red", "skyBlue", "seafoamGreen"), and `is` ignores
+  capitals, so `q color of c is "Red"` still matches. (tested 2026-12-06)
+- **A Start cue's pre-wait and its target's pre-wait add up.** Starting a Start cue (pre-wait 2)
+  that targets a cue with pre-wait 2 played the target at 4 s. (tested 2026-12-07,
+  start-cues-take-target-prewait)
+- **`start`, `stop` and `pause` take one cue, not a list.** `stop testCues` fails with -1700, so
+  loop and stop each one. (tested 2026-12-06)
+- **`file target` is `missing value` when the file is missing**, so check
+  `if currentFile is not missing value` before `POSIX path of (currentFile as alias)`. Two lists
+  from `cues whose` can be joined with `&`. (update-cues-to-newest-file-version, read-only tested
+  2026-12-06)
+- **QLab follows a file that's moved while the workspace is open.** A test file was moved to
+  another folder and the cue's `file target` read back from the new folder, not as missing. So
+  "missing file" tests need a cue that never had a file, or a file that's really gone.
+  (tested 2026-12-06)
+- **Listing a folder:** `tell application "System Events" to set names to name of every file of
+  folder "/posix/path/" whose visible is true`. It takes a POSIX path and skips hidden files.
+  (tested 2026-12-06)
+- **`q default name` of an Audio/Video cue is its file name** ("Song_base.wav"), even after the cue
+  has been renamed, so it's the right thing to match file-name patterns against.
+  (route-audio-by-file-name)
 
 ## AppleScript traps
 
+- **Every group's `class` is "cue list"**, groups and real cue lists alike. To walk up through
+  `parent of` until the cue list, check `q type of x is not "Cue List"` ("Group" for groups).
+  (tested 2026-12-07, fire-cue-and-record-time)
+- **Group modes** are `timeline`, `playlist`, `start_first`, `start_first_and_enter` (and
+  `cue_list`). There's no `start_and_enter`. (installed dictionary, 2026-12-07)
+- **Adding a decimal step over and over drifts:** 1 + 0.1 ten times is 2.0000000000000004, so a
+  `repeat while n <= 2` range loses its last step. Count steps (`from + step * increment`) and
+  compare with a tiny allowance. (make-eos-cues-with-notes, tested 2026-12-07)
+- **`as text` writes big decimals in scientific notation:** 10100.5 becomes "1.01005E+4". Build
+  cue-number text from the whole part and the decimal part (see `numberAsText` in
+  repair-eos-cues-from-names). (tested 2026-12-07)
+- **A plain OSC patch keeps only the first item of `parameter values`.** Writing an Eos-style list
+  to a cue on an OSC patch reads back as `{"cue"}`, so Eos message tests need a real Eos patch.
+  (tested 2026-12-07)
 - **Copy list properties into a variable before looping over them.** `slice markers` (and other
   properties that give a list of records, like `parameter values`) can't be looped over directly.
   `repeat with eachSlice in (slice markers of sliceCue)` fails with "Can't make item 1 of slice
@@ -180,6 +239,14 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
 - **Splitting with text item delimiters ignores capital letters.** Find-and-replacing `NAME` also
   hits `name`. Wrap the split in `considering case ... end considering` when case matters.
   (companion-pages-from-spreadsheet, tested 2026-12-06)
+- **Inside a QLab tell, `length of (notes of c)` is sent to QLab and fails** (-1700). Read the
+  property into a variable first (`set cueNotes to notes of c`), then use `length of cueNotes`.
+  (tested 2026-12-06)
+- **`before` and `after` are AppleScript words** (as in `make ... at after cue`), so don't use them
+  as variable names. Use `textBefore` and `textAfter`.
+- **`contains`, `is` and `starts with` ignore capital letters too.** `"Song_BASE.wav" contains "_base"`
+  is true, so there's no need to lowercase text before comparing it. (route-audio-by-file-name,
+  tested 2026-12-06)
 - **Some QLab property names compile to the wrong code.** `text`, `type` and `smpte format`
   clash with AppleScript's own words or appear in several QLab classes. `text of` a Text cue was
   tested and works (2026-12-06). `type` and `smpte format` on Timecode cues are not yet tested.

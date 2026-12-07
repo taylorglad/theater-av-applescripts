@@ -14,7 +14,7 @@
 --                Typing 2/40 fires cue 40 in Eos cue list 2 instead, just for that cue.
 --              - Eos cue numbers can have decimals (20.5).
 --              - Shows dialogs on purpose, so it's for programming, not for running the show.
--- Author:      Taylor Glad (new version 12/6/2026)
+-- Author:      Taylor Glad, 12/6/2026 (fixes 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
@@ -94,14 +94,19 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 			if rangeIncrement <= 0 then
 				set lastMessage to "The range needs plain numbers, counting up by more than 0. Try again." & return & return
 			else
-				set eosNumber to rangeFrom
+				--count steps instead of adding the increment over and over: adding 0.1 ten times
+				--gives 2.0000000000000004, not 2, so the last cue of a decimal range would be skipped
+				--(the tiny 0.0001 allows for the same rounding)
+				set stepNumber to 0
 				set takenCount to 0
-				repeat while eosNumber <= rangeTo
+				repeat
+					set eosNumber to rangeFrom + (stepNumber * rangeIncrement)
+					if eosNumber > (rangeTo + 1.0E-4) then exit repeat
 					set eosCue to my numberAsText(eosNumber)
 					set cueMessage to my makeEosCue(eosCue, namePrefix & " " & eosCue, networkPatchName, numberPrefix, eosCueList)
 					if cueMessage is "no patch" then return
 					if cueMessage is not "" then set takenCount to takenCount + 1
-					set eosNumber to eosNumber + rangeIncrement
+					set stepNumber to stepNumber + 1
 				end repeat --each cue in the range
 
 				if takenCount > 0 then set lastMessage to (takenCount as text) & " of those numbers were already taken in QLab, so those cues have no number." & return & return
@@ -132,8 +137,14 @@ on makeEosCue(eosCue, cueName, networkPatchName, numberPrefix, eosCueList)
 		set newCue to last item of (selected as list)
 
 		--patch it, then read it back to check the patch exists
+		--(if it doesn't, delete the new cue, so no stray unpatched cue is left in the show)
 		set network patch name of newCue to networkPatchName
-		if network patch name of newCue is not networkPatchName then
+		set patchFound to true
+		considering case
+			if network patch name of newCue is not networkPatchName then set patchFound to false
+		end considering --capital letters matter in the patch name
+		if not patchFound then
+			delete cue id (uniqueID of newCue) of parent of newCue
 			display dialog ("Please create a Network patch of type ETC Eos family and name it: " & networkPatchName) with title "Eos OSC Cue" with icon 2 buttons {"OK"} default button "OK"
 			return "no patch"
 		end if --if the patch wasn't found
@@ -152,9 +163,13 @@ on makeEosCue(eosCue, cueName, networkPatchName, numberPrefix, eosCueList)
 		set q name of newCue to cueName
 
 		--number it, then read it back: QLab won't give two cues the same number
-		if numberPrefix is not "" then
+		--(clear the number QLab gave it automatically, so "no number" really means no number)
+		if numberPrefix is "" then
+			set q number of newCue to ""
+		else
 			set q number of newCue to (numberPrefix & eosCue)
 			if q number of newCue is not (numberPrefix & eosCue) then
+				set q number of newCue to ""
 				return numberPrefix & eosCue & " was already taken in QLab, so that cue has no number." & return & return
 			end if --if the number was taken
 		end if --if cues get numbers
@@ -202,6 +217,13 @@ end splitNumberAndNote
 --and an optional cue list in front ("20", "20.5", "2/20")
 on isCueNumber(theWord)
 	if theWord is "" then return false
+	--a "/" only counts between a cue list and a number: not first, not last, only one
+	if theWord starts with "/" or theWord ends with "/" then return false
+	set oldDelimiters to AppleScript's text item delimiters
+	set AppleScript's text item delimiters to "/"
+	set slashCount to (count of text items of theWord) - 1
+	set AppleScript's text item delimiters to oldDelimiters
+	if slashCount > 1 then return false
 	set hasDigit to false
 	repeat with eachCharacter in (characters of theWord)
 		set thisCharacter to contents of eachCharacter
@@ -215,11 +237,24 @@ on isCueNumber(theWord)
 end isCueNumber
 
 
---turns a number into text for the cue name: 20.0 -> "20", 20.5 -> "20.5"
+--turns a number into text for the cue name: 725.0 -> "725", 20.5 -> "20.5", 10100.5 -> "10100.5"
+--(built from the whole part and up to 3 decimal places: plain "as text" turns big decimals
+--into scientific notation, like "1.01005E+4", which Eos can't use)
 on numberAsText(theNumber)
-	if theNumber mod 1 is 0 then
-		return (theNumber as integer) as text
-	else
-		return theNumber as text
-	end if --whole number or not
+	set signText to ""
+	if theNumber < 0 then
+		set signText to "-"
+		set theNumber to -theNumber
+	end if --if it's negative
+	set thousandths to round (theNumber * 1000) rounding as taught in school
+	set wholePart to thousandths div 1000
+	set decimalPart to thousandths mod 1000
+	if decimalPart is 0 then return signText & (wholePart as text)
+
+	--3 digits with leading zeros (5 -> "005"), then drop zeros at the end ("500" -> "5")
+	set decimalText to text -3 thru -1 of ("00" & (decimalPart as text))
+	repeat while decimalText ends with "0"
+		set decimalText to text 1 thru -2 of decimalText
+	end repeat --while it ends with a zero
+	return signText & (wholePart as text) & "." & decimalText
 end numberAsText

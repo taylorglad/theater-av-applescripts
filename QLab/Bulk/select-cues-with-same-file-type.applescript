@@ -36,7 +36,10 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	end if --if nothing is selected
 
 	set selectedCue to last item of selectedCues
-	set targetKind to my getFileKind(selectedCue, matchVideoCodec)
+	--the file type alone, and with the codec (if codecs are checked)
+	set targetType to my getFileKind(selectedCue, false)
+	set targetKind to targetType
+	if matchVideoCodec and targetType is not "" then set targetKind to my getFileKind(selectedCue, true)
 
 	--stop if the selected cue has no file, or its file can't be found
 	if targetKind is "" then
@@ -49,11 +52,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	--    (including cues inside groups)
 	-- ------------------------------------------------------------
 
+	--compare the file type first, and only read the codec for files of the same type
+	--(reading a codec is slow, so this skips it for every WAV, AIFF, etc.)
 	set matchingCues to {}
-	repeat with thisCue in my allCuesIn(current cue list)
-		if my getFileKind(thisCue, matchVideoCodec) is targetKind then
-			set end of matchingCues to contents of thisCue
-		end if --if its file is the same kind
+	set cuesToCheck to my allCuesIn(current cue list)
+	repeat with thisCue in cuesToCheck
+		if my getFileKind(thisCue, false) is targetType then
+			if not matchVideoCodec then
+				set end of matchingCues to contents of thisCue
+			else if my getFileKind(thisCue, true) is targetKind then
+				set end of matchingCues to contents of thisCue
+			end if --if codecs are checked, and match
+		end if --if its file is the same type
 	end repeat --each cue in the cue list
 
 	-- ------------------------------------------------------------

@@ -7,10 +7,11 @@
 --              Start a Timeline group, and press the hotkey wherever you want a marker.
 -- Notes:       - The memo's pre-wait is set to the group's elapsed time, so it shows up
 --                at that spot in timeline view.
---              - If more than one Timeline group is running, it uses the first one QLab lists.
+--              - If more than one Timeline group is playing (a group and its subgroups), it uses
+--                the one that has been playing longest: the parent. Paused groups don't count.
 --              - Your selection and playhead are put back afterward, so the next GO is
 --                still the cue you expect.
--- Author:      Taylor Glad
+-- Author:      Taylor Glad (fixes 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
@@ -26,36 +27,49 @@ set memoName to "IMAG"
 tell application id "com.figure53.QLab.5" to tell front workspace
 
 	-- ------------------------------------------------------------
-	-- 1. Find the running Timeline group and grab its time
+	-- 1. Find the playing Timeline group and grab its time
 	--    (look through everything that's playing, since the list also includes
 	--    the cues inside the group, and this script itself if it's a Script cue)
+	--    - Paused groups are skipped: active cues lists them too, but "running" is false.
+	--    - A group's subgroups are playing Timeline groups too, so the one playing longest
+	--      (the parent, which started first) wins.
+	--    - Each group's time is read the moment it's found, so the memo lands where the
+	--      hotkey was pressed.
 	-- ------------------------------------------------------------
 
 	set groupCue to missing value
-	repeat with eachCue in (active cues as list)
-		if q type of eachCue is "Group" and mode of eachCue is timeline then
-			set groupCue to contents of eachCue
-			exit repeat
-		end if --if it's a Timeline group
+	set elapsedTime to -1
+	set playingCues to (active cues as list)
+	repeat with eachCue in playingCues
+		if q type of eachCue is "Group" then
+			if mode of eachCue is timeline and running of eachCue then
+				set thisElapsed to action elapsed of eachCue
+				if thisElapsed > elapsedTime then
+					set elapsedTime to thisElapsed
+					set groupCue to contents of eachCue
+				end if --if it has been playing longest so far
+			end if --if it's a playing Timeline group
+		end if --if it's a group
 	end repeat --each playing cue
 
 	--stop if no Timeline group is playing
 	if groupCue is missing value then
-		display dialog "No Timeline group is playing. Start one, then run this script to drop a memo into it." with icon 2
+		display dialog "No Timeline group is playing. Start one, then run this script to drop a memo into it." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if no Timeline group is playing
-
-	--grab the time right away, so the memo lands where the hotkey was pressed
-	set elapsedTime to action elapsed of groupCue
 
 	-- ------------------------------------------------------------
 	-- 2. Remember the selection and playhead
 	--    (making a new cue selects it, which can move the playhead mid-show)
 	-- ------------------------------------------------------------
 
+	--(the playhead is read in a "try": if there isn't one, there's nothing to put back)
 	set theCueList to current cue list
 	set savedSelection to (selected as list)
-	set savedPlayhead to playhead of theCueList
+	set savedPlayhead to missing value
+	try
+		set savedPlayhead to playhead of theCueList
+	end try --reading the playhead
 
 	-- ------------------------------------------------------------
 	-- 3. Make the memo and move it into the group
@@ -65,6 +79,8 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	make type "Memo"
 	set newCue to last item of (selected as list)
 	set q name of newCue to memoName
+	--no cue number, so memos don't use up real cue numbers
+	set q number of newCue to ""
 	set pre wait of newCue to elapsedTime
 
 	--move it to the end of the running group
@@ -79,8 +95,10 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	try
 		set selected to savedSelection
 	end try --putting the selection back
-	try
-		set playhead of theCueList to savedPlayhead
-	end try --putting the playhead back
+	if savedPlayhead is not missing value then
+		try
+			set playhead of theCueList to savedPlayhead
+		end try --putting the playhead back
+	end if --if there was a playhead
 
 end tell --QLab

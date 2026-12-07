@@ -13,22 +13,30 @@
 -- Notes:       - Only Network cues whose name has namePrefix followed by a number are touched.
 --                Cues that are already patched and already fire the right number are left alone.
 --              - A "fire cue in cue list" message keeps its cue list; only the cue number changes.
---                Any other message is replaced with "fire cue <number>".
+--                Any other message is replaced with "fire cue <number> in cue list eosCueList".
+--              - Only cues that are unpatched or already on the Eos patch are touched. LQ cues on
+--                another patch (a custom OSC backup, say) are left alone and listed.
+--              - "LQ 425" and "LQ-425" are read too.
+--              - Selecting a group and cues inside it is fine: each cue is only done once.
 --              - Every repaired cue is read back. Any that didn't take are flagged, so you can find
 --                them, and listed at the end.
 --              - With an offset, EVERY LQ cue in the selection is renumbered, not just broken ones.
 --                Cues that would end up at 0 or below, or whose number has a "/" in it, are skipped
 --                and listed at the end.
 --              - Without an offset, names aren't changed. QLab numbers are never changed.
--- Author:      Taylor Glad, 12/6/2026
+-- Author:      Taylor Glad, 12/6/2026 (fixes 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
 -- ============================================================
 
---the name of your Eos Network patch (capital letters matter)
+--the name of your Eos Network patch, spelled as it is in Workspace Settings > Network
 --if more than one patch has this name, the first one (highest on the list) is used
 set eosPatchName to "Eos"
+
+--the Eos cue list that repaired cues fire in ("run cue in specific list"): usually "1"
+--(cues that already fire in a cue list keep theirs)
+set eosCueList to "1"
 
 --the text in the cue name just before the Eos cue number: "LQ" for names like "LQ425 - Top of angels"
 set namePrefix to "LQ"
@@ -57,6 +65,19 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		end repeat --each selected cue
 	end if --if anything is selected
 
+	--take out cues that are in the list twice (a group and cues inside it can both be selected),
+	--so no cue is renumbered twice
+	set seenIDs to {}
+	set uniqueCues to {}
+	repeat with eachCue in cuesToCheck
+		set thisID to uniqueID of eachCue
+		if thisID is not in seenIDs then
+			set end of seenIDs to thisID
+			set end of uniqueCues to contents of eachCue
+		end if --if this cue hasn't been seen yet
+	end repeat --each cue to check
+	set cuesToCheck to uniqueCues
+
 	-- ------------------------------------------------------------
 	-- 2. Find the LQ cues, and which ones need fixing (nothing is changed yet)
 	--    These lists line up: row 1 of each is about the same cue.
@@ -72,14 +93,22 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	set lqNeedsFix to {}
 	set fixCount to 0
 	set needsPatchCount to 0
+	set otherPatchLabels to {}
 	
 	repeat with thisCue in cuesToCheck
 		if q type of thisCue is "Network" then
 			set {nameNumber, numberStart} to my numberAfterPrefix(q name of thisCue, namePrefix)
 			
+			--LQ cues on some other patch are left alone (only unpatched cues get patched to Eos)
+			set thisPatch to network patch name of thisCue
+			if nameNumber is not "" and thisPatch is not eosPatchName and thisPatch is not "none" then
+				set end of otherPatchLabels to (q name of thisCue) & " (on " & thisPatch & ")"
+				set nameNumber to ""
+			end if --if it's on another patch
+
 			if nameNumber is not "" then
-				--does it need patching?
-				set needsPatch to ((network patch name of thisCue) is not eosPatchName)
+				--does it need patching? (only unpatched cues get here without the Eos patch)
+				set needsPatch to (thisPatch is not eosPatchName)
 				
 				--does its message already end with the right number? (the number may be missing)
 				set messageParts to parameter values of thisCue
@@ -112,6 +141,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	
 	set promptText to "Found " & (count of lqCues) & " " & namePrefix & " cue(s). " & fixCount & " need repairing"
 	if needsPatchCount > 0 then set promptText to promptText & " (" & needsPatchCount & " will be patched to " & eosPatchName & ")"
+	if otherPatchLabels is not {} then set promptText to promptText & ". " & (count of otherPatchLabels) & " on other patches will be left alone"
 	set promptText to promptText & "." & return & return & "To also shift EVERY cue number, type an offset (like 300 or -200)." & return & "Leave it at 0 to only repair."
 	
 	set offsetText to text returned of (display dialog promptText default answer "0" with title "Repair Eos Cues from Names" buttons {"Cancel", "Go"} default button "Go" cancel button "Cancel")
@@ -188,22 +218,10 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set item -1 of messageParts to eosNumber
 				set parameter values of thisCue to messageParts
 			else
-				--anything else: make it "fire cue <number>"
-				--(written the same way as the Eos cue maker script, which is known to work)
-				set parameter values of thisCue to {"Cues", "No", "Run cue", eosNumber}
+				--anything else: make it "fire cue <number> in cue list eosCueList"
+				--(the same form QLab reads back, and the Eos cue maker writes)
+				set parameter values of thisCue to {"cue", "no", "fireInList", eosCueList, eosNumber}
 			end if --what kind of message it has
-			
-			--with an offset, put the new number in the name too
-			if eosNumber is not oldNumber then
-				set oldName to q name of thisCue
-				set numberStart to item i of lqStarts
-				set numberEnd to numberStart + (length of oldNumber) - 1
-				set textBefore to ""
-				if numberStart > 1 then set textBefore to text 1 thru (numberStart - 1) of oldName
-				set textAfter to ""
-				if numberEnd < (length of oldName) then set textAfter to text (numberEnd + 1) thru -1 of oldName
-				set q name of thisCue to (textBefore & eosNumber & textAfter)
-			end if --if the number changed
 			
 			--read it back to check it took
 			set checkNumber to ""
@@ -211,11 +229,25 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set checkParts to parameter values of thisCue
 				set checkNumber to (item -1 of checkParts) as text
 			end try --reading the message back
-			
-			if checkNumber is eosNumber then
+
+			--also check the address QLab will really send: "{cueNumber}" in it means the number is missing
+			if checkNumber is eosNumber and (q default name of thisCue) does not contain "{" then
 				set repairedCount to repairedCount + 1
+
+				--with an offset, put the new number in the name too
+				--(only once the message has taken, so the name and the message never disagree)
+				if eosNumber is not oldNumber then
+					set oldName to q name of thisCue
+					set numberStart to item i of lqStarts
+					set numberEnd to numberStart + (length of oldNumber) - 1
+					set textBefore to ""
+					if numberStart > 1 then set textBefore to text 1 thru (numberStart - 1) of oldName
+					set textAfter to ""
+					if numberEnd < (length of oldName) then set textAfter to text (numberEnd + 1) thru -1 of oldName
+					set q name of thisCue to (textBefore & eosNumber & textAfter)
+				end if --if the number changed
 			else
-				--flag it so it's easy to find, and remember it for the report
+				--flag it so it's easy to find, and remember it for the report (the name isn't changed)
 				set flagged of thisCue to true
 				set end of failedLabels to (q name of thisCue)
 			end if --if it took
@@ -238,6 +270,9 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	if skippedLabels is not {} then
 		set reportText to reportText & return & return & (count of skippedLabels) & " were skipped:" & return & my joinLabels(skippedLabels, return)
 	end if --if any were skipped
+	if otherPatchLabels is not {} then
+		set reportText to reportText & return & return & (count of otherPatchLabels) & " are on another patch and were left alone:" & return & my joinLabels(otherPatchLabels, return)
+	end if --if any are on another patch
 	display dialog reportText with title "Repair Eos Cues from Names" buttons {"OK"} default button "OK"
 
 end tell --QLab
@@ -266,12 +301,19 @@ end allCuesIn
 --finds the number right after the prefix in a cue name, up to the first character that isn't
 --part of a number (a space, a dash...)
 --  numberAfterPrefix("LQ1700 - Lyrics start", "LQ") -> {"1700", 3}   (3 = where "1700" starts)
+--  numberAfterPrefix("LQ 425 - Gloria", "LQ")        -> {"425", 4}
 --returns {"", 0} if the prefix isn't in the name, or isn't followed by a number
 on numberAfterPrefix(theName, thePrefix)
 	set prefixAt to offset of thePrefix in theName
 	if prefixAt is 0 then return {"", 0}
 
+	--skip spaces and dashes between the prefix and the number ("LQ 425", "LQ-425")
 	set numberStart to prefixAt + (length of thePrefix)
+	repeat while numberStart <= (length of theName)
+		if character numberStart of theName is not in {" ", "-"} then exit repeat
+		set numberStart to numberStart + 1
+	end repeat --each space or dash after the prefix
+
 	set theNumber to ""
 	repeat with i from numberStart to (length of theName)
 		set thisCharacter to character i of theName
@@ -281,6 +323,11 @@ on numberAfterPrefix(theName, thePrefix)
 			exit repeat
 		end if --if it's part of the number
 	end repeat --each character after the prefix
+
+	--a "." or "/" at the end isn't part of the number ("LQ12. Top")
+	repeat while (theNumber ends with "." or theNumber ends with "/") and (length of theNumber) > 1
+		set theNumber to text 1 thru -2 of theNumber
+	end repeat --while it ends with . or /
 
 	--a number has to have at least one digit in it
 	set hasDigit to false
@@ -310,11 +357,24 @@ on joinLabels(labelList, joinWith)
 end joinLabels
 
 
---turns a number into text for a cue number: 725.0 -> "725", 20.5 -> "20.5"
+--turns a number into text for a cue number: 725.0 -> "725", 20.5 -> "20.5", 10100.5 -> "10100.5"
+--(built from the whole part and up to 3 decimal places: plain "as text" turns big decimals
+--into scientific notation, like "1.01005E+4", which Eos can't use)
 on numberAsText(theNumber)
-	if theNumber mod 1 is 0 then
-		return (theNumber as integer) as text
-	else
-		return theNumber as text
-	end if --whole number or not
+	set signText to ""
+	if theNumber < 0 then
+		set signText to "-"
+		set theNumber to -theNumber
+	end if --if it's negative
+	set thousandths to round (theNumber * 1000) rounding as taught in school
+	set wholePart to thousandths div 1000
+	set decimalPart to thousandths mod 1000
+	if decimalPart is 0 then return signText & (wholePart as text)
+
+	--3 digits with leading zeros (5 -> "005"), then drop zeros at the end ("500" -> "5")
+	set decimalText to text -3 thru -1 of ("00" & (decimalPart as text))
+	repeat while decimalText ends with "0"
+		set decimalText to text 1 thru -2 of decimalText
+	end repeat --while it ends with a zero
+	return signText & (wholePart as text) & "." & decimalText
 end numberAsText

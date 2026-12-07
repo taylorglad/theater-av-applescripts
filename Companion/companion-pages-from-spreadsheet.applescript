@@ -17,10 +17,13 @@
 --                files with the same name, but never the template itself.
 --              - Rows with no file name in column A are skipped.
 --              - TSV is safer than CSV: in a CSV, a cell with a comma in it splits in two.
+--                (CSV quotes are handled: "Say ""hi""" becomes Say "hi".)
+--              - Two rows with the same file name (capital letters don't count) would overwrite each
+--                other, so only the first is made and the others are listed as skipped.
 --              - Use placeholders that don't contain each other. With MIC1 and MIC10,
 --                replacing MIC1 also changes part of MIC10. Wrapping them, like {{MIC1}}
 --                and {{MIC10}}, avoids this.
--- Author:      Taylor Glad
+-- Author:      Taylor Glad (fixes 12/7/2026)
 
 -- ============================================================
 -- SETTINGS (change these to fit your show)
@@ -54,7 +57,12 @@ try
 on error
 	set theSheetContents to read theSheetFile
 end try --reading the spreadsheet
-set thePageContents to read thePageFile as utf8Type
+try
+	set thePageContents to read thePageFile as utf8Type
+on error
+	display dialog "Couldn't read the Companion page export. Make sure it's an export straight from Companion (.companionconfig)." with icon 2 buttons {"OK"} default button "OK"
+	return
+end try --reading the template page
 
 --get the folder the template is in (the new pages get saved there), and the spreadsheet's file type
 tell application "System Events"
@@ -78,8 +86,16 @@ else
 end if --CSV or TSV
 
 set sheetRows to paragraphs of theSheetContents
+
+--stop if the sheet is too short to have a placeholder row
+if (count of sheetRows) < placeholderRow then
+	display dialog ("The spreadsheet has only " & (count of sheetRows) & " row(s), so there's no placeholder row (row " & placeholderRow & ").") with icon 2 buttons {"OK"} default button "OK"
+	return
+end if --if the sheet is too short
+
 set AppleScript's text item delimiters to sheetDelimiter
 set placeholders to text items of (item placeholderRow of sheetRows)
+set AppleScript's text item delimiters to originalDelimiters
 
 -- ------------------------------------------------------------
 -- 3. Make a page for each row
@@ -87,10 +103,21 @@ set placeholders to text items of (item placeholderRow of sheetRows)
 
 set pagesMade to 0
 set skippedRows to {} --notes about rows that were skipped, to show at the end
+set usedNames to {} --file names already made, so two rows can't overwrite each other
 
 repeat with rowNumber from firstPageRow to (count of sheetRows)
 	set AppleScript's text item delimiters to sheetDelimiter
 	set rowValues to text items of (item rowNumber of sheetRows)
+	set AppleScript's text item delimiters to originalDelimiters
+
+	--CSV: take off the quotes a spreadsheet puts around some cells ("Say ""hi""" -> Say "hi")
+	if sheetType is "csv" then
+		set cleanValues to {}
+		repeat with eachValue in rowValues
+			set end of cleanValues to my unquoteCell(contents of eachValue)
+		end repeat --each cell in the row
+		set rowValues to cleanValues
+	end if --if it's a CSV
 
 	--check whether the row has anything in it at all
 	--(a completely blank line has no cells, so this has to come before reading column A)
@@ -121,6 +148,10 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 		if outputPath is (POSIX path of thePageFile) then
 			--never overwrite the template
 			set end of skippedRows to "Row " & rowNumber & ": same name as the template"
+
+		else if safeName is in usedNames then
+			--an earlier row already made this file ("is in" ignores capitals, like the Mac's disk does)
+			set end of skippedRows to "Row " & rowNumber & ": same file name as an earlier row (" & safeName & ")"
 
 		else
 			-- ------------------------------------------------------------
@@ -172,7 +203,14 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 			--     (creates the file, or empties and replaces an older one with the same name)
 			-- ------------------------------------------------------------
 
-			set openFile to open for access (POSIX file outputPath) with write permission
+			--(opening is in its own "try" too: a locked file or read-only folder fails here)
+			try
+				set openFile to open for access (POSIX file outputPath) with write permission
+			on error errorMessage
+				set AppleScript's text item delimiters to originalDelimiters
+				display dialog ("Couldn't save " & safeName & ".companionconfig:" & return & errorMessage) with icon 2 buttons {"OK"} default button "OK"
+				return
+			end try --opening the file
 			try
 				set eof of openFile to 0
 				write newPageContents to openFile as utf8Type
@@ -186,6 +224,7 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 			end try --writing the file
 
 			set pagesMade to pagesMade + 1
+			set end of usedNames to safeName
 
 		end if --if the name matches the template
 	end if --if the row is empty, has no name, or is a page
@@ -208,3 +247,23 @@ display dialog reportText buttons {"Show in Finder", "OK"} default button "OK"
 if button returned of result is "Show in Finder" then
 	do shell script "open " & quoted form of outputFolder
 end if --if Show in Finder was clicked
+
+
+-- ============================================================
+-- HANDLERS (small jobs the script above calls with "my")
+-- ============================================================
+
+--takes off the quotes a spreadsheet puts around a CSV cell, and turns "" back into "
+--  "Say ""hi""" -> Say "hi"      plain -> plain
+on unquoteCell(theCell)
+	if (length of theCell) < 2 then return theCell
+	if not (theCell starts with quote and theCell ends with quote) then return theCell
+	set innerText to text 2 thru -2 of theCell
+	set oldDelimiters to AppleScript's text item delimiters
+	set AppleScript's text item delimiters to (quote & quote)
+	set textPieces to text items of innerText
+	set AppleScript's text item delimiters to quote
+	set innerText to textPieces as text
+	set AppleScript's text item delimiters to oldDelimiters
+	return innerText
+end unquoteCell

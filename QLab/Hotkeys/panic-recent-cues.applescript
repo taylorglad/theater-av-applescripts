@@ -9,6 +9,9 @@
 --                counts from when it was triggered. So a cue you just GO'd is panicked even if its
 --                pre-wait hasn't run out, but a cue waiting in a Timeline group that has been
 --                playing for a while is left alone.
+--              - Paused cues are left alone (you can't tell how long ago a paused cue started).
+--              - A cue that a long Timeline group fired in the last few seconds counts as recent too,
+--                so it's panicked while the group itself keeps playing.
 --              - Panic fades cues out over the workspace's panic duration (Workspace Settings >
 --                General), so it isn't a hard cut.
 --              - Script cues are never panicked, so this script doesn't stop itself halfway.
@@ -35,12 +38,17 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	-- ------------------------------------------------------------
 
 	set cuesToPanic to {}
-	repeat with eachCue in (active cues as list)
-		if q type of eachCue is not "Script" then
+	set playingCues to (active cues as list)
+	repeat with eachCue in playingCues
+		--skip Script cues, and paused cues (active cues lists those too)
+		if q type of eachCue is not "Script" and running of eachCue then
 
 			--how long ago this cue started:
 			--still in its pre-wait = time since it was triggered, otherwise = time since its action began
-			if (pre wait elapsed of eachCue) < (pre wait of eachCue) then
+			--(action elapsed stays 0 until the pre-wait is over. Don't compare pre wait elapsed with
+			--pre wait: pre wait elapsed goes back to 0 once the pre-wait is done, so a cue that had a
+			--pre-wait would look brand new and get panicked however long it had been playing)
+			if (action elapsed of eachCue) is 0 then
 				set secondsSinceStart to pre wait elapsed of eachCue
 			else
 				set secondsSinceStart to action elapsed of eachCue
@@ -50,7 +58,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set end of cuesToPanic to contents of eachCue
 			end if --if it started recently
 
-		end if --if it isn't a Script cue
+		end if --if it's a playing cue that isn't a Script cue
 	end repeat --each running or paused cue
 
 	-- ------------------------------------------------------------
@@ -58,7 +66,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	-- ------------------------------------------------------------
 
 	repeat with eachCue in cuesToPanic
-		panic eachCue
+		panic (contents of eachCue)
 	end repeat --each cue to panic
 
 end tell --QLab
