@@ -22,6 +22,9 @@ A collection of AppleScripts for theater and live AV production. Most are for
 | --- | --- |
 | [QLab Batch Cue Generator](QLab/Bulk/batch-cue-generator.applescript) | Builds cues in bulk (text, network, MIDI, timecode, start, load, memo, slices, relinking) from the [Batch Cue Generator sheet](https://www.taylorglad.com/post/qlab-5-batch-cue-generator-tsv-csv) |
 | [Snap Cues to Slice Markers](QLab/Bulk/snap-cues-to-slice-markers.applescript) | Sets pre-waits in a Timeline group so cues line up with an audio/video cue's slice markers |
+| [Copy Cue Times Between Groups](QLab/Bulk/copy-cue-times-between-groups.applescript) | Copies the pre-waits of the Start cues in one group onto the Start cues in another, in order, so two groups hit at the same moments |
+| [Start Cues Take Their Target's Pre-Wait](QLab/Bulk/start-cues-take-target-prewait.applescript) | Sets each Start cue in the selected group(s) to the pre-wait of the cue it targets |
+| [Repair Eos Cues from Names](QLab/Bulk/repair-eos-cues-from-names.applescript) | Makes every LQ cue in the selection (or cue list) fire the Eos cue in its name ("LQ425 - ..." fires 425), patching it to Eos if needed. Fixes cues whose number went missing, and can shift every cue number by an offset (LQ425 + 300 = LQ725) in both the name and the message |
 | [Select Cues with Same File Type](QLab/Bulk/select-cues-with-same-file-type.applescript) | Selects every cue in the current list (including inside groups) whose target file is the same type as the selected cue (all WAVs, all ProRes movies…) |
 | [Rivage Cues from I/O Sheet](QLab/Bulk/rivage-cues-from-io-sheet.applescript) | Builds a group of Network cues that name, colour, icon and DCA-assign Yamaha Rivage channels/mixes/matrices from a TSV I/O sheet |
 | [Retarget Cues to Converted Files](QLab/Bulk/retarget-cues-to-converted-files.applescript) | After converting media to another format, re-points audio/video cues at the converted files: same name with a new extension (WAV → AIFF) or with added text (Clip.mov → Clip ProRes.mov). Checks video codecs so only ProRes files are offered, and shows a list to approve before changing anything |
@@ -34,6 +37,8 @@ A collection of AppleScripts for theater and live AV production. Most are for
 | [Fire Cue and Record Its Time](QLab/Hotkeys/fire-cue-and-record-time.applescript) | While a Timeline group plays, fires the selected cue and sets its pre-wait to that moment, then selects the next cue. Like Record Cue Sequence, without making Start cues |
 | [Omega 13: Panic Recent Cues](QLab/Hotkeys/panic-recent-cues.applescript) | Panics every cue that started in the last 13 seconds (adjustable), leaving longer-running cues playing, for taking back a wrong GO |
 | [Show Last OSC Message per Device](QLab/Hotkeys/show-last-osc-per-device.applescript) | Lists, for each network patch, the last message the cue list sends it before the playhead: what state each device should be in at this point in the show |
+| [Make Eos Cues with Notes](QLab/Hotkeys/make-eos-cues-with-notes.applescript) | Keeps asking for an Eos cue number and a note, and makes a Network cue for each, named like "Lights 20 - Specials on". Can also make a numbered range |
+| [Change Eos Cue Number](QLab/Hotkeys/change-eos-cue-number.applescript) | Changes which Eos cue the selected Network cue fires, and updates the number in its name to match ("LQ1700 - Lyrics start" to "LQ250 - Lyrics start") |
 
 **QLab: Show-Specific**
 
@@ -76,6 +81,9 @@ permission. Allow it in System Settings → Privacy & Security → Automation.
    copied on its own, with no dependencies on other files in this repo.
 3. Start it with the header from [`tools/template.applescript`](tools/template.applescript).
 4. Put it in the right folder and add it to the script index above.
+5. Run `tools/check-scripts.sh`. It checks that every script compiles and has no special
+   characters (like `¬` or `≤`) in its code, since those can get garbled when pasted into QLab
+   and cause "Expected end of line but found unknown token".
 
 ## License
 
