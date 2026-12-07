@@ -125,6 +125,10 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
 - **Slice markers** are a list of records `{time:..., playCount:...}`, where a `playCount` of
   `-1` means loop forever. Build the records **inside** the QLab `tell`, or QLab won't recognise
   `time` and `playCount`. (batch-cue-generator)
+- **When a script records "now", read the clock first.** Media keeps playing while the script
+  checks the selection and searches for cues, so every call before reading `action elapsed` makes
+  the recorded time late. Read it in the first lines (in a `try`), and do the checks afterwards.
+  (fire-cue-and-record-time, 2026-12-06)
 - **Timing:** `pre wait`, `start time`, `end time`, `rate`, and `action elapsed`. Use
   `action elapsed` for how far into a playing group you are. A slice at file time X appears on a
   Timeline at `preWait + (X - startTime) / rate`. (snap-cues-to-slice-markers,
@@ -136,11 +140,75 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
   there's no error. Compare numbers `as text`. (batch-cue-generator, rivage-cues-from-io-sheet)
 - **Network cue values:** `set parameter values of theCue to {...}`. `continue mode` takes
   `auto_follow`, `auto_continue` or `do_not_continue`. (rivage-cues-from-io-sheet)
+- **Eos (ETC Eos family patch), fire a cue:**
+  `set parameter values of theCue to {"Cues", "No", "Run cue", "20"}`. The cue number is text and
+  can be `"20.5"` or `"2/20"`. (make-eos-cues-with-notes, from the author's working Eos script)
+- **Eos, fire a cue in a specific cue list** (what the author's LQ cues use):
+  `set parameter values of theCue to {"cue", "no", "fireInList", "1", "40"}` fires cue 40 in list 1.
+  The address is then `/eos/cue/1/40/fire`. Proven on 27 cues in the author's show
+  (repair-eos-cues-from-names, 2026-12-06). make-eos-cues-with-notes uses it too.
+- **Reading an Eos cue back:** QLab reports that message as `{"cue", "no", "fire", "20"}`, and
+  a fire-in-a-cue-list cue as `{"cue", "no", "fireInList", "1", "1700"}` (list 1, cue 1700). The
+  Eos cue number is always the **last** item.
+- **`q default name` shows the address a Network cue will really send**, for example
+  `2 · Eos - /eos/cue/1/430/fire`. A missing number shows up as `{cueNumber}`, so it's a quick
+  way to check a cue from Terminal. (tested on LQ430 and LQ435, 2026-12-06)
+- **Don't trust the Eos cue number in the message.** Switching a patch between "Eos family" and
+  "Eos family legacy" left 31 of 33 LQ cues in the author's show with that last item empty
+  (`missing value`), and some cues are unpatched (`network patch name` is `"none"`). The cue
+  name ("LQ1700 - Lyrics start") is the reliable source. Read the number after "LQ", write it into
+  the last item of the list, and set the whole list back. (change-eos-cue-number, tested read-only
+  on the author's show 2026-12-06)
 - **`flagged`** can be read and set, and is handy for marking cues a script couldn't handle.
   (batch-cue-generator)
 
 ## AppleScript traps
 
+- **Copy list properties into a variable before looping over them.** `slice markers` (and other
+  properties that give a list of records, like `parameter values`) can't be looped over directly.
+  `repeat with eachSlice in (slice markers of sliceCue)` fails with "Can't make item 1 of slice
+  markers ... into type specifier". Use `set allSlices to slice markers of sliceCue`, then
+  `repeat with eachSlice in allSlices`. Elements like `cues of groupCue` loop fine. (tested
+  2026-12-06; this broke snap-cues-to-slice-markers)
+- **Give a variable a starting value before an `if / else if` chain that sets it.** If no branch
+  matches, the variable is either undefined (the script stops silently) or still holds the last
+  row's value (wrong data). Set it to `""` first, then check `if theIcon is not ""` before using it.
+  (rivage-cues-from-io-sheet, 2026-12-06)
+- **Put the text item delimiters back on every way out,** including each early `return` and
+  each error handler, not just at the end. Otherwise every later script in that QLab session
+  splits text wrongly. (rivage-cues-from-io-sheet)
+- **Splitting with text item delimiters ignores capital letters.** Find-and-replacing `NAME` also
+  hits `name`. Wrap the split in `considering case ... end considering` when case matters.
+  (companion-pages-from-spreadsheet, tested 2026-12-06)
+- **Some QLab property names compile to the wrong code.** `text`, `type` and `smpte format`
+  clash with AppleScript's own words or appear in several QLab classes. `text of` a Text cue was
+  tested and works (2026-12-06). `type` and `smpte format` on Timecode cues are not yet tested.
+  To check one, read the property from a real cue: if QLab answers, it understands it.
+  (batch-cue-generator)
+- **Errors inside a QLab Script cue are silent.** The script just stops, with no message. If a
+  script "starts but nothing happens", suspect an error. Run its steps with `osascript` from
+  Terminal to see the actual message. (snap-cues-to-slice-markers, 2026-12-06)
+- **Save a `whose` search in a variable before looping over it.**
+  `repeat with g in (cues whose q type is "Group")` makes QLab redo the whole search on every
+  pass, which took minutes in a big workspace. Use `set groupList to (cues whose q type is "Group")`,
+  then `repeat with g in groupList`. A `first cue whose q display name is ...` across a big
+  workspace was also too slow; look cues up by `uniqueID` (`cue id "..."`) when you can. (tested 2026-12-06)
+- **Non-ASCII characters in code can break the paste into QLab.** Pasting Snap Cues to Slice
+  Markers into a Script cue gave "Expected end of line but found unknown token": the `¬`
+  line continuations came through garbled. The file itself compiled fine. Use the ASCII forms
+  listed in CLAUDE.md. A garbled `¬` gives exactly that error. (tested with osacompile, 2026-12-06)
+  `tools/check-scripts.sh` finds any of these in the code.
+- **Reading and writing UTF-8 without typing `«class utf8»`:**
+  ```applescript
+  set utf8Type to run script ((character id 171) & "class utf8" & (character id 187))
+  set fileContents to read theFile as utf8Type
+  write newText to openFile as utf8Type
+  ```
+  This gives the same bytes as `«class utf8»`. A file that isn't UTF-8 still errors the same way,
+  so a `try` with a plain `read` fallback still works. (tested, batch-cue-generator,
+  companion-pages-from-spreadsheet)
+- **`note` can't be a variable name**, even outside any `tell`: it compiles but never gets set.
+  Use `cueNote`. (tested 2026-12-06)
 - **Variable names that are QLab terms break inside `tell` QLab:** `playCount`, `time`,
   `selected`, `target` and so on. Use `slicePlayCount`, `sliceTime`, `selectedCues`.
   (batch-cue-generator)
@@ -153,14 +221,20 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
   `OK button name "Retarget"`. (snap-cues-to-slice-markers, retarget-cues-to-converted-files)
 - **Stopping the script cleanly:** use `return` from the main body, and `error number -128` from
   inside a handler (the same as pressing Cancel). (batch-cue-generator)
-- **Reading text files:** `read theFile as «class utf8»` keeps accented letters, with a plain
-  `read` as the fallback for files that aren't UTF-8. (batch-cue-generator)
+- **Reading text files:** read as UTF-8 (see the `utf8Type` note above) so accented letters
+  come through, with a plain `read` as the fallback for files that aren't UTF-8. (batch-cue-generator)
 - **Error dialogs:** `display dialog "..." with icon 2 buttons {"OK"} default button "OK"`.
   Giving only an OK button stops Cancel from looking like an option. (all scripts)
 
 ## Testing without touching the show
 
-- **Check it compiles:** `osacompile -o "$TMPDIR/t.scpt" file.applescript`.
+- **Check it compiles and is safe to paste:** `tools/check-scripts.sh` (or one file:
+  `tools/check-scripts.sh path/to/file.applescript`).
+- **Name the workspace when testing from Terminal.** The author often has more than one workspace
+  open (for example the ScriptCues5 workspace holding the scripts, and the show). `front workspace`
+  is whichever one is in front at that moment, so tests should use
+  `tell workspace "Show Name"`. In dry runs, swap `display dialog` for `return` so nothing pops
+  up on the author's screen. (2026-12-06)
 - **Dry run:** copy the script's search steps plus its handlers into a temporary script that
   `return`s what it found instead of changing cues, and run it with `osascript`. This is safe
   against a real workspace.

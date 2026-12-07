@@ -43,14 +43,18 @@ set firstPageRow to 3
 set theSheetFile to choose file of type {"tsv", "csv"} with prompt "Select tsv or csv file:"
 set thePageFile to choose file of type {"companionconfig"} with prompt "Select Companion page export:"
 
+--the UTF-8 file type, spelled out with character codes (171 and 187 are the angle-quote marks around
+--"class utf8"), so this script stays plain text that pastes into QLab safely
+set utf8Type to run script ((character id 171) & "class utf8" & (character id 187))
+
 --read the files as UTF-8, so accented letters, symbols, and emoji come through correctly
 --(some spreadsheet apps don't save as UTF-8, so if that fails, read it the old way)
 try
-	set theSheetContents to read theSheetFile as «class utf8»
+	set theSheetContents to read theSheetFile as utf8Type
 on error
 	set theSheetContents to read theSheetFile
 end try --reading the spreadsheet
-set thePageContents to read thePageFile as «class utf8»
+set thePageContents to read thePageFile as utf8Type
 
 --get the folder the template is in (the new pages get saved there), and the spreadsheet's file type
 tell application "System Events"
@@ -132,11 +136,18 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 				if placeholder is not "" then
 
 					--if the row is missing cells at the end, treat them as blank
-					if columnNumber ≤ (count of rowValues) then
+					if columnNumber <= (count of rowValues) then
 						set newValue to item columnNumber of rowValues
 					else
 						set newValue to ""
 					end if --if the row has a cell in this column
+
+					--a \ in the value would break the page file too, so write it as \\ (this has to come first,
+					--before the quotes below add their own \)
+					set AppleScript's text item delimiters to "\\"
+					set valueParts to text items of newValue
+					set AppleScript's text item delimiters to "\\\\"
+					set newValue to valueParts as text
 
 					--a " in the value would break the page file, so write it as \" (the way the file stores quotes)
 					set AppleScript's text item delimiters to quote
@@ -145,10 +156,13 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 					set newValue to valueParts as text
 
 					--find and replace: split the page apart at the placeholder, then join it back together with the new value
-					set AppleScript's text item delimiters to placeholder
-					set pageParts to text items of newPageContents
-					set AppleScript's text item delimiters to newValue
-					set newPageContents to pageParts as text
+					--("considering case" so a placeholder like NAME doesn't also replace the file's own "name" labels)
+					considering case
+						set AppleScript's text item delimiters to placeholder
+						set pageParts to text items of newPageContents
+						set AppleScript's text item delimiters to newValue
+						set newPageContents to pageParts as text
+					end considering --matching capital letters exactly
 
 				end if --if the column has a placeholder
 			end repeat --each column
@@ -161,7 +175,7 @@ repeat with rowNumber from firstPageRow to (count of sheetRows)
 			set openFile to open for access (POSIX file outputPath) with write permission
 			try
 				set eof of openFile to 0
-				write newPageContents to openFile as «class utf8»
+				write newPageContents to openFile as utf8Type
 				close access openFile
 			on error errorMessage
 				--always close the file, even if writing failed, then stop and show what went wrong

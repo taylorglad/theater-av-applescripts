@@ -70,6 +70,8 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		
 		
 		if RivageChannelColumn is false then
+			set AppleScript's text item delimiters to thetids
+			display dialog "This sheet has no \"Rivage Channel\" column, so there's nothing to program." with title "Rivage Cues" with icon 2 buttons {"OK"} default button "OK"
 			return
 		end if
 		
@@ -84,6 +86,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set the network patch name of theCue to networkPatchName
 				if the network patch name of theCue is not networkPatchName then
 					display dialog ("Please create a network patch for Yamaha Rivage and name it: " & networkPatchName) with title "Rivage Cues" with icon 1
+					set AppleScript's text item delimiters to thetids
 					return
 				end if
 				set SourceName to text item SourceColumn of theRow as string
@@ -112,17 +115,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 						set newQID to uniqueID of theCue
 						move cue id newQID of parent of theCue to end of GroupQ
 					end repeat
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					if DCAColumn is not false and text item DCAColumn of theRow is not "0" then
+					--DCA "0" means no DCA, so only make the "On" cue for a real DCA number
+					if text item DCAColumn of theRow is not "0" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
 						set the parameter values of theCue to {"Input Channel", (text item RivageChannelColumn of theRow as integer as string), "DCA Assign", (text item DCAColumn of theRow as string), "On"}
-					end if
-					set the pre wait of theCue to 0.01
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+						set the pre wait of theCue to 0.01
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if the DCA isn't "0"
 				end if
 				
 				if ChanColorColumn is not false and text item ChanColorColumn of theRow is not "" then
@@ -151,6 +155,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					move cue id newQID of parent of theCue to end of GroupQ
 					--Even if there isn't an icon in an icon column, see if the source is named with an icon
 				else if iconWordsList contains text item SourceColumn of theRow then
+					set theIcon to "" --stays blank if none of the names below match
 					if {"Kick", "Kick in", "Kick Out"} contains text item SourceColumn of theRow then
 						set theIcon to "Kick"
 					else if {"Snare Top", "Snare Btm", "Snare Bottom"} contains text item SourceColumn of theRow then
@@ -200,15 +205,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					else if {"Star 1", "Solo", "Solo1", "Solo 1", "Solo2", "Solo 2", "Solo3", "Solo 3", "Solo4", "Solo 4"} contains text item SourceColumn of theRow then
 						set theIcon to "Star 1"
 					end if
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					set the parameter values of theCue to {"Input Channel", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
-					set the pre wait of theCue to 1.0E-3
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+					--only make an icon cue if one of the names above matched
+					if theIcon is not "" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
+						set the parameter values of theCue to {"Input Channel", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
+						set the pre wait of theCue to 1.0E-3
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if an icon was found
 				end if
 				
 				
@@ -255,6 +263,8 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		
 		
 		if RivageChannelColumn is false then
+			set AppleScript's text item delimiters to thetids
+			display dialog "This sheet has no \"Rivage Channel\" column, so there's nothing to program." with title "Rivage Cues" with icon 2 buttons {"OK"} default button "OK"
 			return
 		end if
 		
@@ -269,6 +279,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set the network patch name of theCue to networkPatchName
 				if the network patch name of theCue is not networkPatchName then
 					display dialog ("Please create a network patch for Yamaha Rivage and name it: " & networkPatchName) with title "Rivage Cues" with icon 1
+					set AppleScript's text item delimiters to thetids
 					return
 				end if
 				set SourceName to text item SourceColumn of theRow as string
@@ -297,17 +308,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 						set newQID to uniqueID of theCue
 						move cue id newQID of parent of theCue to end of GroupQ
 					end repeat
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					if DCAColumn is not false and text item DCAColumn of theRow is not "0" then
+					--DCA "0" means no DCA, so only make the "On" cue for a real DCA number
+					if text item DCAColumn of theRow is not "0" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
 						set the parameter values of theCue to {"Mix Bus", (text item RivageChannelColumn of theRow as integer as string), "DCA Assign", (text item DCAColumn of theRow as string), "On"}
-					end if
-					set the pre wait of theCue to 0.01
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+						set the pre wait of theCue to 0.01
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if the DCA isn't "0"
 				end if
 				
 				if ChanColorColumn is not false and text item ChanColorColumn of theRow is not "" then
@@ -336,6 +348,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					move cue id newQID of parent of theCue to end of GroupQ
 					--Even if there isn't an icon in an icon column, see if the source is named with an icon
 				else if iconWordsList contains text item SourceColumn of theRow then
+					set theIcon to "" --stays blank if none of the names below match
 					if {"Kick", "Kick in", "Kick Out"} contains text item SourceColumn of theRow then
 						set theIcon to "Kick"
 					else if {"Snare Top", "Snare Btm", "Snare Bottom"} contains text item SourceColumn of theRow then
@@ -385,15 +398,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					else if {"Star 1", "Solo", "Solo1", "Solo 1", "Solo2", "Solo 2", "Solo3", "Solo 3", "Solo4", "Solo 4"} contains text item SourceColumn of theRow then
 						set theIcon to "Star 1"
 					end if
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					set the parameter values of theCue to {"Mix Bus", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
-					set the pre wait of theCue to 1.0E-3
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+					--only make an icon cue if one of the names above matched
+					if theIcon is not "" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
+						set the parameter values of theCue to {"Mix Bus", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
+						set the pre wait of theCue to 1.0E-3
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if an icon was found
 				end if
 				
 				
@@ -440,6 +456,8 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		
 		
 		if RivageChannelColumn is false then
+			set AppleScript's text item delimiters to thetids
+			display dialog "This sheet has no \"Rivage Channel\" column, so there's nothing to program." with title "Rivage Cues" with icon 2 buttons {"OK"} default button "OK"
 			return
 		end if
 		
@@ -454,6 +472,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				set the network patch name of theCue to networkPatchName
 				if the network patch name of theCue is not networkPatchName then
 					display dialog ("Please create a network patch for Yamaha Rivage and name it: " & networkPatchName) with title "Rivage Cues" with icon 1
+					set AppleScript's text item delimiters to thetids
 					return
 				end if
 				set SourceName to text item SourceColumn of theRow as string
@@ -482,17 +501,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 						set newQID to uniqueID of theCue
 						move cue id newQID of parent of theCue to end of GroupQ
 					end repeat
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					if DCAColumn is not false and text item DCAColumn of theRow is not "0" then
+					--DCA "0" means no DCA, so only make the "On" cue for a real DCA number
+					if text item DCAColumn of theRow is not "0" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
 						set the parameter values of theCue to {"Matrix Bus", (text item RivageChannelColumn of theRow as integer as string), "DCA Assign", (text item DCAColumn of theRow as string), "On"}
-					end if
-					set the pre wait of theCue to 0.01
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+						set the pre wait of theCue to 0.01
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if the DCA isn't "0"
 				end if
 				
 				if ChanColorColumn is not false and text item ChanColorColumn of theRow is not "" then
@@ -521,6 +541,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					move cue id newQID of parent of theCue to end of GroupQ
 					--Even if there isn't an icon in an icon column, see if the source is named with an icon
 				else if iconWordsList contains text item SourceColumn of theRow then
+					set theIcon to "" --stays blank if none of the names below match
 					if {"Kick", "Kick in", "Kick Out"} contains text item SourceColumn of theRow then
 						set theIcon to "Kick"
 					else if {"Snare Top", "Snare Btm", "Snare Bottom"} contains text item SourceColumn of theRow then
@@ -570,15 +591,18 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 					else if {"Star 1", "Solo", "Solo1", "Solo 1", "Solo2", "Solo 2", "Solo3", "Solo 3", "Solo4", "Solo 4"} contains text item SourceColumn of theRow then
 						set theIcon to "Star 1"
 					end if
-					make type "network"
-					set theCue to last item of (selected as list)
-					set the network patch name of theCue to networkPatchName
-					set the parameter values of theCue to {"Matrix Bus", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
-					set the pre wait of theCue to 1.0E-3
-					set the continue mode of theCue to auto_follow
-					set the q number of theCue to ""
-					set newQID to uniqueID of theCue
-					move cue id newQID of parent of theCue to end of GroupQ
+					--only make an icon cue if one of the names above matched
+					if theIcon is not "" then
+						make type "network"
+						set theCue to last item of (selected as list)
+						set the network patch name of theCue to networkPatchName
+						set the parameter values of theCue to {"Matrix Bus", (text item RivageChannelColumn of theRow as integer as string), "Label", "Icon", theIcon}
+						set the pre wait of theCue to 1.0E-3
+						set the continue mode of theCue to auto_follow
+						set the q number of theCue to ""
+						set newQID to uniqueID of theCue
+						move cue id newQID of parent of theCue to end of GroupQ
+					end if --if an icon was found
 				end if
 				
 				

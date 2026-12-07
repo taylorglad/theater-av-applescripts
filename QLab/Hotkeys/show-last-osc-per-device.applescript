@@ -90,8 +90,9 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 		--the message: QLab's default name is "<patch number> · <patch name> - <message>",
 		--so take off the part before the message when it's there
+		--(character id 183 is that middle dot, written this way so the script stays plain text that pastes safely)
 		set messageText to q default name of thisCue
-		set namePrefix to ((network patch number of thisCue) as text) & " · " & patchName & " - "
+		set namePrefix to ((network patch number of thisCue) as text) & " " & (character id 183) & " " & patchName & " - "
 		if messageText starts with namePrefix and (length of messageText) > (length of namePrefix) then
 			set messageText to text ((length of namePrefix) + 1) thru -1 of messageText
 		end if --if the default name starts with the patch

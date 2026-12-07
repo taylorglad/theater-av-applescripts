@@ -145,7 +145,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		
 		--the audio cues come first in mediaCues, so the cue's place in the list says which extensions to use
 		--(the codec is only checked for video cues)
-		if i ≤ audioCount then
+		if i <= audioCount then
 			set extensionList to audioExtensions
 			set codecWanted to ""
 		else
@@ -196,7 +196,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 				--found one: add it to the plan
 				set end of planCues to thisCue
 				set end of planPaths to (searchFolder & matchName)
-				set rowText to ((count of planCues) as text) & ")   " & cueLabel & ":   " & oldBaseName & "." & oldExtension & "  →  " & matchName
+				set rowText to ((count of planCues) as text) & ")   " & cueLabel & ":   " & oldBaseName & "." & oldExtension & "  ->  " & matchName
 				if matchKind is "added text" then set rowText to rowText & "   (added text)"
 				set end of planRows to rowText
 			else if matchKind is "several" then
@@ -215,10 +215,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	
 	set chosenRows to {}
 	if (count of planRows) > 0 then
-		set chosenRows to choose from list planRows ¬
-			with title "Retarget Cues to Converted Files" ¬
-			with prompt ("Found " & (count of planRows) & " cue(s) to retarget. Command-click to untick any you don't want changed.") ¬
-			default items planRows OK button name "Retarget" with multiple selections allowed
+		set chosenRows to choose from list planRows with title "Retarget Cues to Converted Files" with prompt ("Found " & (count of planRows) & " cue(s) to retarget. Command-click to untick any you don't want changed.") default items planRows OK button name "Retarget" with multiple selections allowed
 		
 		--stop without changing anything if Cancel was pressed
 		if chosenRows is false then return
@@ -366,6 +363,11 @@ end fileNamesIn
 on findMatch(baseName, currentExtension, isSameFolder, extensionList, fileNames, allowAddedText, searchFolder, codecWanted)
 	if baseName is "" then return {"none", ""}
 	
+	--if the cue's file already has a wanted extension (and no codec is being checked), it's already
+	--converted: only an exact-name file with a MORE wanted extension should replace it, never a
+	--file that just has the name in it (Song.aiff shouldn't become "Song 2.aiff")
+	set alreadyWanted to (codecWanted is "" and currentExtension is in extensionList)
+	
 	--try the most wanted extension first, and only move on to the next one if nothing is found
 	repeat with eachExtension in extensionList
 		set thisExtension to contents of eachExtension
@@ -404,8 +406,10 @@ on findMatch(baseName, currentExtension, isSameFolder, extensionList, fileNames,
 		
 		--an exact name always wins over a name with added text
 		if exactMatch is not "" then return {"exact", exactMatch}
-		if (count of addedTextMatches) is 1 then return {"added text", item 1 of addedTextMatches}
-		if (count of addedTextMatches) > 1 then return {"several", ""}
+		if not alreadyWanted then
+			if (count of addedTextMatches) is 1 then return {"added text", item 1 of addedTextMatches}
+			if (count of addedTextMatches) > 1 then return {"several", ""}
+		end if --if the cue isn't already on a wanted extension
 		
 		--if the cue's file already has this extension, stop here
 		--(otherwise a cue that's already on an mp3 would get switched back to a less wanted wav)
@@ -442,7 +446,7 @@ end fileFromPath
 on joinLabels(labelList, joinWith)
 	set extraText to ""
 	if (count of labelList) > 25 then
-		set extraText to joinWith & "…and " & ((count of labelList) - 25) & " more"
+		set extraText to joinWith & "...and " & ((count of labelList) - 25) & " more"
 		set labelList to items 1 thru 25 of labelList
 	end if --if the list is too long to show
 	

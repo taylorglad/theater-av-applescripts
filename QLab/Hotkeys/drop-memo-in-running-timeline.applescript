@@ -72,10 +72,13 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 
 	-- ------------------------------------------------------------
 	-- 4. Put the selection and playhead back
-	--    (in a "try" so nothing breaks if there was no playhead to put back)
+	--    (each in its own "try": if putting the selection back fails, the playhead
+	--    still gets put back, so the next GO is still the cue you expect)
 	-- ------------------------------------------------------------
 
-	set selected to savedSelection
+	try
+		set selected to savedSelection
+	end try --putting the selection back
 	try
 		set playhead of theCueList to savedPlayhead
 	end try --putting the playhead back

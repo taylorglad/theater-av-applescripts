@@ -37,9 +37,9 @@
 set sheetVersionMessage to "Make sure you are using version 3 of the QLab Batch Cue Generator sheet. See https://www.taylorglad.com/post/qlab-5-batch-cue-generator-tsv-csv"
 
 --every tab this version of the script knows how to handle (row 2 of the sheet)
-set knownTabs to {"group cues", "slices", "text cues", "osc qlab cues", "osc parameters", "osc custom", "osc split", ¬
-	"midi voice", "midi show control", "midi sysex", "timecode", "start cues", "load-to-time", "memo cues", ¬
-	"audio targets", "video targets", "prompt"}
+set knownTabs to {"group cues", "slices", "text cues", "osc qlab cues", "osc parameters", "osc custom", "osc split"}
+set knownTabs to knownTabs & {"midi voice", "midi show control", "midi sysex", "timecode", "start cues", "load-to-time", "memo cues"}
+set knownTabs to knownTabs & {"audio targets", "video targets", "prompt"}
 
 -- ============================================================
 -- SHARED VALUES
@@ -75,6 +75,8 @@ repeat with fileNumber from 1 to (count of theFiles)
 		-- 1. Read the file, and start fresh for this file
 		-- ------------------------------------------------------------
 
+		--a stand-in name, in case reading the file fails before its real name is known
+		set fileName to "the selected file"
 		set fileName to readSheet(theFile)
 		set tabType to cell(2, 1)
 		set newCueGroupType to cell(4, 1)
@@ -168,8 +170,11 @@ set AppleScript's text item delimiters to originalDelimiters
 on readSheet(theFile)
 	--read as UTF-8 so accented letters and symbols come through correctly
 	--(if the file isn't UTF-8, read it the old way)
+	--the UTF-8 file type, spelled out with character codes (171 and 187 are the angle-quote marks around
+	--"class utf8"), so this script stays plain text that pastes into QLab safely
+	set utf8Type to run script ((character id 171) & "class utf8" & (character id 187))
 	try
-		set fileContents to read theFile as «class utf8»
+		set fileContents to read theFile as utf8Type
 	on error
 		set fileContents to read theFile
 	end try --reading the file
@@ -738,31 +743,29 @@ end makeMidiVoiceCues
 --   (The codes are usually written in hex, e.g. Sound (General) is 0x10 = 16. The hex is in the comments.)
 -- ------------------------------------------------------------
 on makeMscCues()
-	set commandFormats to {¬
-		{"All Types", 127}, ¬
-		{"Lighting (General)", 1}, {"Moving Lights", 2}, {"Color Changers", 3}, {"Strobes", 4}, {"Lasers", 5}, {"Chasers", 6}, ¬
-		{"Sound (General)", 16}, {"Music", 17}, {"CD Players", 18}, {"EPROM Playback", 19}, {"Audio Tape Machines", 20}, ¬
-		{"Intercoms", 21}, {"Amplifiers", 22}, {"Audio Effects Devices", 23}, {"Equalizers", 24}, ¬
-		{"Machinery (General)", 32}, {"Rigging", 33}, {"Flys", 34}, {"Lifts", 35}, {"Turntables", 36}, {"Trusses", 37}, ¬
-		{"Robots", 38}, {"Animation", 39}, {"Floats", 40}, {"Breakaways", 41}, {"Barges", 42}, ¬
-		{"Video (General)", 48}, {"Video Tape Machines", 49}, {"Video Cassette Machines", 50}, {"Video Disc Players", 51}, ¬
-		{"Video Switchers", 52}, {"Video Effects", 53}, {"Video Character Generators", 54}, {"Video Still Stores", 55}, ¬
-		{"Video Monitors", 56}, ¬
-		{"Projection (General)", 64}, {"Film Projectors", 65}, {"Slide Projectors", 66}, {"Video Projectors", 67}, ¬
-		{"Dissolvers", 68}, {"Shutter Controls", 69}, ¬
-		{"Process Control (General)", 80}, {"Hydraulic Oil", 81}, {"H2O", 82}, {"H20", 82}, {"CO2", 83}, ¬
-		{"Compressed Air", 84}, {"Natural Gas", 85}, {"Fog", 86}, {"Smoke", 87}, {"Cracked Haze", 88}, ¬
-		{"Pyrotechnics (General)", 96}, {"Fireworks", 97}, {"Explosions", 98}, {"Flame", 99}, {"Smoke Pots", 100}}
+	set commandFormats to {{"All Types", 127}}
+	set commandFormats to commandFormats & {{"Lighting (General)", 1}, {"Moving Lights", 2}, {"Color Changers", 3}, {"Strobes", 4}, {"Lasers", 5}, {"Chasers", 6}}
+	set commandFormats to commandFormats & {{"Sound (General)", 16}, {"Music", 17}, {"CD Players", 18}, {"EPROM Playback", 19}, {"Audio Tape Machines", 20}}
+	set commandFormats to commandFormats & {{"Intercoms", 21}, {"Amplifiers", 22}, {"Audio Effects Devices", 23}, {"Equalizers", 24}}
+	set commandFormats to commandFormats & {{"Machinery (General)", 32}, {"Rigging", 33}, {"Flys", 34}, {"Lifts", 35}, {"Turntables", 36}, {"Trusses", 37}}
+	set commandFormats to commandFormats & {{"Robots", 38}, {"Animation", 39}, {"Floats", 40}, {"Breakaways", 41}, {"Barges", 42}}
+	set commandFormats to commandFormats & {{"Video (General)", 48}, {"Video Tape Machines", 49}, {"Video Cassette Machines", 50}, {"Video Disc Players", 51}}
+	set commandFormats to commandFormats & {{"Video Switchers", 52}, {"Video Effects", 53}, {"Video Character Generators", 54}, {"Video Still Stores", 55}}
+	set commandFormats to commandFormats & {{"Video Monitors", 56}}
+	set commandFormats to commandFormats & {{"Projection (General)", 64}, {"Film Projectors", 65}, {"Slide Projectors", 66}, {"Video Projectors", 67}}
+	set commandFormats to commandFormats & {{"Dissolvers", 68}, {"Shutter Controls", 69}}
+	set commandFormats to commandFormats & {{"Process Control (General)", 80}, {"Hydraulic Oil", 81}, {"H2O", 82}, {"H20", 82}, {"CO2", 83}}
+	set commandFormats to commandFormats & {{"Compressed Air", 84}, {"Natural Gas", 85}, {"Fog", 86}, {"Smoke", 87}, {"Cracked Haze", 88}}
+	set commandFormats to commandFormats & {{"Pyrotechnics (General)", 96}, {"Fireworks", 97}, {"Explosions", 98}, {"Flame", 99}, {"Smoke Pots", 100}}
 	--hex: All Types 0x7F; Lighting 0x01-0x06; Sound 0x10-0x18; Machinery 0x20-0x2A; Video 0x30-0x38;
 	--Projection 0x40-0x45; Process Control 0x50-0x58; Pyro 0x60-0x64
 	--("H20" with a zero is how the sheet spells it, so both spellings work)
 	
-	set commandNames to {¬
-		{"GO", 1}, {"STOP", 2}, {"RESUME", 3}, {"TIMED_GO", 4}, {"LOAD", 5}, {"SET", 6}, {"FIRE", 7}, {"ALL_OFF", 8}, ¬
-		{"RESTORE", 9}, {"RESET", 10}, {"GO_OFF", 11}, ¬
-		{"GO/JAM_CLOCK", 16}, {"STANDBY_+", 17}, {"STANDBY_-", 18}, {"SEQUENCE_+", 19}, {"SEQUENCE_-", 20}, ¬
-		{"START_CLOCK", 21}, {"STOP_CLOCK", 22}, {"ZERO_CLOCK", 23}, {"SET_CLOCK", 24}, {"MTC_CHASE_ON", 25}, ¬
-		{"MTC_CHASE_OFF", 26}, {"OPEN_CUE_LIST", 27}, {"CLOSE_CUE_LIST", 28}, {"OPEN_CUE_PATH", 29}, {"CLOSE_CUE_PATH", 30}}
+	set commandNames to {{"GO", 1}, {"STOP", 2}, {"RESUME", 3}, {"TIMED_GO", 4}, {"LOAD", 5}, {"SET", 6}, {"FIRE", 7}, {"ALL_OFF", 8}}
+	set commandNames to commandNames & {{"RESTORE", 9}, {"RESET", 10}, {"GO_OFF", 11}}
+	set commandNames to commandNames & {{"GO/JAM_CLOCK", 16}, {"STANDBY_+", 17}, {"STANDBY_-", 18}, {"SEQUENCE_+", 19}, {"SEQUENCE_-", 20}}
+	set commandNames to commandNames & {{"START_CLOCK", 21}, {"STOP_CLOCK", 22}, {"ZERO_CLOCK", 23}, {"SET_CLOCK", 24}, {"MTC_CHASE_ON", 25}}
+	set commandNames to commandNames & {{"MTC_CHASE_OFF", 26}, {"OPEN_CUE_LIST", 27}, {"CLOSE_CUE_LIST", 28}, {"OPEN_CUE_PATH", 29}, {"CLOSE_CUE_PATH", 30}}
 	--hex: GO-GO_OFF 0x01-0x0B; GO/JAM_CLOCK-CLOSE_CUE_PATH 0x10-0x1E (0x0C-0x0F aren't used)
 	
 	repeat with rowNumber from 3 to (count of sheetTable)
@@ -856,9 +859,12 @@ on makeTimecodeCues()
 					set type of theCue to ltc
 				end tell --QLab
 				patchCue(theCue, "audio output")
-				tell application id "com.figure53.QLab.5" to tell front workspace
-					set output channel of theCue to outputChannel
-				end tell --QLab
+				--(only if row 14 has a channel: a blank cell can't be a channel number, and would stop the script)
+				if outputChannel is not "" then
+					tell application id "com.figure53.QLab.5" to tell front workspace
+						set output channel of theCue to outputChannel
+					end tell --QLab
+				end if --if there's an output channel
 
 			else if timecodeType is "MIDI Timecode (MTC)" then
 				tell application id "com.figure53.QLab.5" to tell front workspace
@@ -1013,10 +1019,7 @@ on makePromptCues(startingSelection)
 	set songTitle to cell(1, 1)
 
 	tell application id "com.figure53.QLab.5"
-		set userChoice to choose from list {"Slices", "Start Cues", "Load-to-Time Cues", "Memo Cues", ¬
-			"Start Cues and Slices", "Load-to-Time Cues and Slices", "Memo Cues and Slices", "Loads, Memos, and Slices", ¬
-			"Starts, Loads, and Slices", "Starts, Loads, and Memos", "All"} ¬
-			with title ("QLab Batch Cue Generator - " & songTitle) with prompt "Convert tsv/csv to:" default items {"Slices"}
+		set userChoice to choose from list {"Slices", "Start Cues", "Load-to-Time Cues", "Memo Cues", "Start Cues and Slices", "Load-to-Time Cues and Slices", "Memo Cues and Slices", "Loads, Memos, and Slices", "Starts, Loads, and Slices", "Starts, Loads, and Memos", "All"} with title ("QLab Batch Cue Generator - " & songTitle) with prompt "Convert tsv/csv to:" default items {"Slices"}
 	end tell --QLab
 
 	--stop if Cancel was pressed

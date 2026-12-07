@@ -9,6 +9,13 @@ A library of AppleScripts for theater/AV production, mostly QLab. Published to G
   file, a shared handler library, or `load script`. Duplicating a handler across scripts
   is fine and expected.
 - Store scripts as plain-text `.applescript` (UTF-8, LF), never compiled `.scpt`.
+- Keep the code itself plain ASCII so it survives being copied and pasted into QLab: no `¬`
+  line continuations (put the statement on one line, or build long lists with `&` line by line),
+  `<=`/`>=`/`is not` instead of `≤`/`≥`/`≠`, and `character id 183` instead of typing `·` in text.
+  For `«class utf8»`, use `set utf8Type to run script ((character id 171) & "class utf8" & (character id 187))`
+  and then `read theFile as utf8Type`. Fancy characters in comments are harmless.
+- Before finishing any script change, run `tools/check-scripts.sh`. It checks that every script
+  compiles and that the code is safe to paste.
 - Start each script with the header from `tools/template.applescript`. Put anything a
   user might change for their show (cue numbers, names, volumes, paths) in the
   "Settings" block at the top.
@@ -25,8 +32,7 @@ A library of AppleScripts for theater/AV production, mostly QLab. Published to G
 - QLab terms: check the official QLab 5 AppleScript dictionary rather than guessing:
   https://qlab.app/docs/v5/scripting/applescript-dictionary-v5/
   The installed app's own dictionary is more complete than that page (it has `custom string`,
-  `output channel`, etc.): `sdef "/Applications/Audio Apps/QLab5.app"`. Check that scripts
-  compile with `osacompile -o "$TMPDIR/t.scpt" <file>`.
+  `output channel`, etc.): `sdef "/Applications/Audio Apps/QLab5.app"`.
 - Inside a `tell` QLab block, don't name variables after QLab terms (e.g. `playCount`, `time`),
   and call handlers with `my`. Records QLab reads (like slice markers) must be built inside the tell.
 
@@ -39,8 +45,15 @@ A library of AppleScripts for theater/AV production, mostly QLab. Published to G
 - When a new script uses a QLab term or trick that isn't in the notes yet, check it (the
   installed dictionary, a read-only test, or a dry run) and add it to the notes. When a note
   turns out to be wrong, fix it.
-- Test without changing the author's open workspace: compile, test handlers against dummy
-  files, and dry-run the read-only steps. Ask before running anything that changes cues.
+- Compiling proves almost nothing: a misspelled QLab term or a bad loop compiles fine, then
+  fails at runtime, and inside a Script cue it fails silently. Before calling a script done:
+  - run `tools/check-scripts.sh`;
+  - dry-run every read-only step against a real workspace with `osascript`, naming the
+    workspace (`tell workspace "..."`), with `display dialog` swapped for `return` so nothing
+    pops up on the author's screen. Every QLab call the script makes should have run at least once;
+  - test file handling against dummy files in the scratchpad;
+  - ask before running anything that changes cues, and tell the author plainly which steps
+    were not run (usually the ones that change cues or need something playing).
 
 ## Comment style
 

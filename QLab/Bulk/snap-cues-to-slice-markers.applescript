@@ -114,8 +114,12 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	set sliceCueStart to start time of sliceCue
 	set sliceCueEnd to end time of sliceCue
 
+	--copy the slice markers into a list first: QLab can't hand them over one at a time,
+	--so looping straight over "slice markers of sliceCue" stops the script with an error
+	set allSlices to slice markers of sliceCue
+
 	set sliceTimes to {}
-	repeat with eachSlice in (slice markers of sliceCue)
+	repeat with eachSlice in allSlices
 		set thisSliceTime to time of eachSlice
 		if thisSliceTime > sliceCueStart and thisSliceTime < sliceCueEnd then
 			set end of sliceTimes to thisSliceTime
@@ -133,10 +137,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 		set slicesComeFrom to "the selected audio/video cue"
 	end if --if a group or an audio/video cue was selected
 
-	set userChoice to choose from list {optionSlicesOnly, optionStart, optionEnd, optionBoth} ¬
-		with title ("Snap " & cueTypeToSnap & " Cues to Slice Markers") ¬
-		with prompt ("This script will use the slices in " & slicesComeFrom & ". Snap " & cueTypeToSnap & " cues to:") ¬
-		default items {optionSlicesOnly}
+	set userChoice to choose from list {optionSlicesOnly, optionStart, optionEnd, optionBoth} with title ("Snap " & cueTypeToSnap & " Cues to Slice Markers") with prompt ("This script will use the slices in " & slicesComeFrom & ". Snap " & cueTypeToSnap & " cues to:") default items {optionSlicesOnly}
 
 	--stop without changing anything if Cancel was pressed
 	if userChoice is false then return
