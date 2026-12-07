@@ -11,6 +11,10 @@
 -- Notes:       - If the selected cue isn't in the playing Timeline group, it gets moved into it
 --                (see moveIntoGroup below).
 --              - The cue fires straight away, whatever its old pre-wait was.
+--              - Only one parent Timeline group should be playing. A cue already inside it, or inside
+--                one of its playing subgroups, stays there and is timed against its own group.
+--                A cue from anywhere else is moved into the parent group (the one playing longest).
+--              - The time is grabbed before anything else, so it's the moment the hotkey ran.
 --              - The time is the group's elapsed time, so it's right if the group plays at rate 1.
 --              - This is a programming tool, not a show hotkey: it moves the selection on purpose.
 -- Author:      Taylor Glad, 12/5/2026
@@ -34,49 +38,70 @@ set moveIntoGroup to true
 tell application id "com.figure53.QLab.5" to tell front workspace
 
 	-- ------------------------------------------------------------
-	-- 1. Check the selection
+	-- 1. Find the playing Timeline group and grab its time FIRST, before anything else
+	--    The media keeps playing while the script works, so every check done before reading
+	--    the time would make the recorded time late.
+	--    Only one parent group should be playing. Its own subgroups also count as playing
+	--    Timeline groups, so the parent is the one that has been playing longest (it started first).
+	--    Every playing Timeline group's time is remembered too, because a cue inside a subgroup
+	--    is timed against that subgroup. (Active cues also lists the cues playing inside the
+	--    group, and this Script cue itself, so each one is checked.)
+	--    These two lists line up: row 1 of each is about the same group.
+	--      playingGroupIDs   = the uniqueID of each playing Timeline group
+	--      playingGroupTimes = its elapsed time, read the moment it was found
 	-- ------------------------------------------------------------
-
+	
+	set groupCue to missing value
+	set groupTime to -1
+	set playingGroupIDs to {}
+	set playingGroupTimes to {}
+	set playingCues to (active cues as list)
+	repeat with eachCue in playingCues
+		if q type of eachCue is "Group" then
+			if mode of eachCue is timeline then
+				set thisElapsed to action elapsed of eachCue
+				set end of playingGroupIDs to uniqueID of eachCue
+				set end of playingGroupTimes to thisElapsed
+				if thisElapsed > groupTime then
+					set groupTime to thisElapsed
+					set groupCue to contents of eachCue
+				end if --if it has been playing longest so far
+			end if --if it's a Timeline group
+		end if --if it's a group
+	end repeat --each playing cue
+	
+	--stop if no Timeline group is playing
+	if groupCue is missing value then
+		display dialog "No Timeline group is playing. Start one, then run this script to fire and time the selected cue." with icon 2 buttons {"OK"} default button "OK"
+		return
+	end if --if no Timeline group is playing
+	
+	-- ------------------------------------------------------------
+	-- 2. Check the selection
+	-- ------------------------------------------------------------
+	
 	--stop if nothing is selected
 	set selectedCues to (selected as list)
 	if (count of selectedCues) is 0 then
 		display dialog "Nothing is selected. Select the cue you want to fire and time." with icon 2 buttons {"OK"} default button "OK"
 		return
 	end if --if nothing is selected
-
+	
 	set theCue to last item of selectedCues
-
-	-- ------------------------------------------------------------
-	-- 2. Find the playing Timeline group, and grab its time right away
-	--    (so the time is the moment the hotkey was pressed, not after the script's other work)
-	--    If the selected cue is inside a playing Timeline group, use that one.
-	--    Otherwise use the first playing Timeline group (active cues also lists
-	--    the cues playing inside groups, and this Script cue itself, so check each one).
-	-- ------------------------------------------------------------
-
-	set groupCue to missing value
-	set theParent to parent of theCue
-	if q type of theParent is "Group" then
-		if mode of theParent is timeline and running of theParent then set groupCue to theParent
-	end if --if the selected cue is inside a group
-
-	if groupCue is missing value then
-		repeat with eachCue in (active cues as list)
-			if q type of eachCue is "Group" and mode of eachCue is timeline then
-				set groupCue to contents of eachCue
-				exit repeat
-			end if --if it's a Timeline group
-		end repeat --each playing cue
-	end if --if the selected cue's own group isn't playing
-
-	--stop if no Timeline group is playing
-	if groupCue is missing value then
-		display dialog "No Timeline group is playing. Start one, then run this script to fire and time the selected cue." with icon 2 buttons {"OK"} default button "OK"
-		return
-	end if --if no Timeline group is playing
-
-	set elapsedTime to action elapsed of groupCue
-
+	
+	--if the cue is already inside a playing Timeline group (the parent or one of its subgroups),
+	--time it against that group and leave it where it is
+	--otherwise it gets moved into the parent group in step 4, and timed against that
+	set parentID to uniqueID of (parent of theCue)
+	set elapsedTime to groupTime
+	set alreadyInPlayingGroup to false
+	repeat with i from 1 to (count of playingGroupIDs)
+		if item i of playingGroupIDs is parentID then
+			set elapsedTime to item i of playingGroupTimes
+			set alreadyInPlayingGroup to true
+		end if --if this is the cue's own group
+	end repeat --each playing Timeline group
+	
 	--stop if the selected cue is the group itself
 	if uniqueID of theCue is uniqueID of groupCue then
 		display dialog "The selected cue is the playing group itself. Select a cue inside it." with icon 2 buttons {"OK"} default button "OK"
@@ -104,7 +129,7 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	--    (moving has to go through the cue's parent, not the workspace)
 	-- ------------------------------------------------------------
 
-	if uniqueID of (parent of theCue) is not uniqueID of groupCue then
+	if not alreadyInPlayingGroup then
 		if moveIntoGroup then
 			move cue id (uniqueID of theCue) of parent of theCue to end of groupCue
 		else
