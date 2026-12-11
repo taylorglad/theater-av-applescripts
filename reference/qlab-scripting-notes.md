@@ -57,6 +57,15 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
 - **Making a cue moves the selection and can move the playhead.** In a hotkey script, save
   `selected as list` and `playhead of current cue list` first and put them back afterwards. Put
   the playhead back inside `try`. (drop-memo-in-running-timeline)
+- **`front workspace` isn't always the show.** With a scratch workspace or a collaborator window
+  open, the front one can be the wrong workspace. A hotkey script that acts on something playing
+  can search instead: `repeat with eachWorkspace in (workspaces as list)` / `tell (contents of
+  eachWorkspace)` / check `active cues`, and remember the workspace where it found the cue. Tested
+  with the show in front and the group playing in another workspace. (drop-memo-in-running-timeline,
+  2026-12-10)
+- **Wrap a hotkey script in `try ... on error errorMessage number errorNumber` and show the error.**
+  A Script cue that errors just stops: it flashes in Active Cues and nothing happens, so the user
+  can't tell what went wrong. (drop-memo-in-running-timeline, 2026-12-10)
 - **A Script cue's hotkey still reaches the part of QLab that has focus.** With an audio cue's
   Time & Loops tab open, a Control-M hotkey ran the script AND added a slice marker, so
   snap-cues-to-slice-markers ended up with one marker too many. Pick hotkeys that QLab doesn't
