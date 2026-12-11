@@ -13,6 +13,8 @@
 --                so everything lines up in timeline view.
 --              - Assumes each slice plays once. Looping slices (play count above 1, or an
 --                infinite loop) will make the later cues fire too early.
+--              - If you give it a hotkey, don't use Control-M: with the Time & Loops tab open,
+--                that key also adds a slice marker, which throws every later cue off by one.
 -- Author:      Taylor Glad, 12/26/2023
 
 -- ============================================================
@@ -179,14 +181,16 @@ tell application id "com.figure53.QLab.5" to tell front workspace
 	-- ------------------------------------------------------------
 
 	set leftoverCues to (count of cuesToSnap) - (count of sliceTimes)
+	--(a hotkey pressed while the Time & Loops tab has focus can also add a slice marker)
+	set hotkeyTip to return & return & "If you ran this from a hotkey, check for an extra slice marker: some keys (like Control-M) also add a marker when the Time & Loops tab has focus. Delete it, then run the script again."
 	if leftoverCues > 1 then
 		display dialog ("" & leftoverCues & " " & cueTypeToSnap & " cues were left without a time to snap them to.") with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues is 1 then
 		display dialog ("1 " & cueTypeToSnap & " cue was left without a time to snap to.") with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues is -1 then
-		display dialog ("You have 1 fewer " & cueTypeToSnap & " cue than slice markers.") with icon 1 buttons {"OK"} default button "OK"
+		display dialog ("You have 1 fewer " & cueTypeToSnap & " cue than slice markers." & hotkeyTip) with icon 1 buttons {"OK"} default button "OK"
 	else if leftoverCues < -1 then
-		display dialog ("You have " & -leftoverCues & " fewer " & cueTypeToSnap & " cues than slice markers.") with icon 1 buttons {"OK"} default button "OK"
+		display dialog ("You have " & -leftoverCues & " fewer " & cueTypeToSnap & " cues than slice markers." & hotkeyTip) with icon 1 buttons {"OK"} default button "OK"
 	end if --how many cues or slices are left over
 
 end tell --QLab

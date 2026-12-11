@@ -57,6 +57,10 @@ When something here turns out to be wrong, fix or delete the note. Don't leave i
 - **Making a cue moves the selection and can move the playhead.** In a hotkey script, save
   `selected as list` and `playhead of current cue list` first and put them back afterwards. Put
   the playhead back inside `try`. (drop-memo-in-running-timeline)
+- **A Script cue's hotkey still reaches the part of QLab that has focus.** With an audio cue's
+  Time & Loops tab open, a Control-M hotkey ran the script AND added a slice marker, so
+  snap-cues-to-slice-markers ended up with one marker too many. Pick hotkeys that QLab doesn't
+  also use. (reported by the author, 2026-12-07; other keys not checked yet)
 - **Delete, move and insert go through the cue's parent.** QLab won't move, insert or remove a
   cue referenced straight from the workspace (`cue "4"` of `front workspace`). Address it through
   its group or cue list:
